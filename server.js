@@ -1,9 +1,11 @@
 const express = require("express");
 const cors = require("cors");
+const registerIntelligence = require("./intelligence");
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "100kb" }));
+registerIntelligence(app);
 
 const PORT = process.env.PORT || 3000;
 

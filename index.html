@@ -332,6 +332,15 @@ a{overflow-wrap:anywhere}
 </div>
 </section>
 
+<section id="intelligence">
+<h2>🌐 Intelligence externe</h2>
+<div class="card"><p class="notice">Pronostics publics, coupons, votes communautaires et performances historiques. La popularité ne garantit rien.</p><button id="intelligence-refresh">Actualiser</button><div id="intelligence-overview"></div></div>
+<div class="card"><h3>Comparer les sources</h3><input id="intelligence-event" placeholder="Nom du match ou événement"><button id="intelligence-compare">Comparer</button><div id="intelligence-comparison"></div></div>
+<div class="card"><h3>Pronostics externes</h3><div id="intelligence-predictions"></div></div>
+<div class="card"><h3>Coupons publics</h3><div id="intelligence-coupons"></div></div>
+<div class="card"><h3>Votes communautaires</h3><div id="intelligence-polls"></div></div>
+<div class="card"><h3>Performance des sources</h3><div id="intelligence-performance"></div></div>
+</section>
 </main>
 
 <nav>
@@ -339,6 +348,7 @@ a{overflow-wrap:anywhere}
 <button onclick="show('matches')">⚽ Matchs</button>
 <button onclick="show('analysis')">✦ Analyse</button>
 <button onclick="show('predictions')">📊 Pronostics</button>
+<button onclick="show('intelligence')">🌐 Intelligence</button>
 <button onclick="show('settings')">⚙ Paramètres</button>
 </nav>
 
@@ -1734,6 +1744,6 @@ document.addEventListener("DOMContentLoaded", () => {
   loadCatalog();
 });
 </script>
-
+<script src="intelligence-ui.js"></script>
 </body>
 </html>
