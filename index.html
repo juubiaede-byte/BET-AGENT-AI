@@ -68,14 +68,245 @@ a{overflow-wrap:anywhere}
 .basin-map{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:2px;width:100%;max-width:520px;margin:14px auto}.basin-cell{display:block;min-width:0;aspect-ratio:1;border-radius:2px;background:#294238}.basin-home{background:#24865e}.basin-draw{background:#b18d3e}.basin-away{background:#456d9c}.basin-center{outline:2px solid #fff;outline-offset:1px;z-index:1}.basin-legend-swatch.basin-center{background:#fff}.basin-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:10px 0}.basin-legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#c0d4ca}.basin-legend-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}.basin-axis{font-size:11px;color:#91a69d;text-align:center;line-height:1.5}
 
 
+/* BET AGENT AI — interface moderne responsive */
+:root{
+  color-scheme:dark;
+  --app-bg:#08111f;
+  --panel:#111e30;
+  --panel-2:#15253a;
+  --panel-3:#0d1929;
+  --line:rgba(157,184,215,.13);
+  --text:#edf4ff;
+  --muted:#91a4bd;
+  --accent:#58e0b2;
+  --accent-2:#4fc6e8;
+  --danger:#ff777f;
+  --shadow:0 16px 42px rgba(0,0,0,.22);
+}
+html{scroll-behavior:smooth}
+body{
+  background:
+    radial-gradient(900px 460px at 70% -160px,rgba(44,125,137,.18),transparent 70%),
+    radial-gradient(700px 420px at -220px 45%,rgba(55,108,169,.12),transparent 70%),
+    var(--app-bg);
+  color:var(--text);
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  min-height:100vh;
+  letter-spacing:.01em;
+}
+header{
+  position:sticky;top:0;z-index:30;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:15px 28px;
+  background:rgba(8,17,31,.86);
+  border-bottom:1px solid var(--line);
+  backdrop-filter:blur(18px);
+}
+.brand-lockup{display:flex;align-items:center;gap:12px}
+.brand-mark{
+  display:grid;place-items:center;width:42px;height:42px;border-radius:14px;
+  background:linear-gradient(145deg,rgba(88,224,178,.2),rgba(79,198,232,.13));
+  border:1px solid rgba(88,224,178,.25);font-size:20px;
+}
+h1{color:var(--accent);font-size:18px;font-weight:800;letter-spacing:.08em}
+header p{margin:4px 0 0;color:var(--muted);font-size:10px;letter-spacing:.13em}
+header p span{color:var(--accent)}
+.lock-app-button{
+  background:rgba(255,255,255,.045);color:#d9e7f7;border:1px solid var(--line);
+  padding:9px 13px;border-radius:11px;font-size:12px;font-weight:650;
+}
+.lock-app-button:hover{border-color:rgba(88,224,178,.4);color:var(--accent)}
+main{max-width:1240px;margin:0 auto;padding:28px 30px 110px}
+section{padding-bottom:30px}
+section.active{animation:sectionIn .24s ease both}
+@keyframes sectionIn{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+section>h2{font-size:25px;font-weight:760;letter-spacing:-.035em;margin:8px 0 22px}
+h2{color:#f1f6ff}
+h3{font-size:15px;font-weight:700;color:#e5effb;margin:0 0 12px}
+.hero{
+  position:relative;overflow:hidden;
+  background:linear-gradient(120deg,rgba(24,91,83,.9),rgba(18,49,78,.95) 65%,rgba(23,44,69,.95));
+  border:1px solid rgba(100,224,190,.2);border-radius:24px;
+  padding:30px;margin:0 0 24px;box-shadow:var(--shadow);
+}
+.hero:after{
+  content:"";position:absolute;width:260px;height:260px;right:-85px;top:-130px;
+  border:1px solid rgba(112,239,205,.15);border-radius:50%;
+  box-shadow:0 0 0 28px rgba(112,239,205,.035),0 0 0 58px rgba(112,239,205,.025);
+  pointer-events:none;
+}
+.hero h2{font-size:clamp(27px,4vw,40px);line-height:1.12;max-width:650px;margin:8px 0 12px}
+.hero p{color:#c3d6e8;font-size:14px;line-height:1.75;max-width:620px}
+.hero .green{color:#8cf0cb;font-size:11px;letter-spacing:.15em;font-weight:800}
+.card,.match{
+  background:linear-gradient(145deg,rgba(20,34,53,.96),rgba(14,27,44,.96));
+  border:1px solid var(--line);border-radius:18px;padding:19px;margin:14px 0;
+  box-shadow:0 8px 24px rgba(0,0,0,.12);
+}
+.card .card{background:rgba(7,17,31,.38);box-shadow:none}
+.label,.small{color:var(--muted)}
+.label{font-size:11px;text-transform:uppercase;letter-spacing:.09em}
+.notice{color:#b7c6d8;font-size:12px;line-height:1.7}
+.green,.success{color:var(--accent)}
+.error{color:var(--danger)}
+button{
+  background:linear-gradient(135deg,#63e6bb,#49c9c2);color:#062019;
+  border:0;border-radius:12px;padding:11px 16px;font-weight:750;
+  font-size:12px;letter-spacing:.01em;box-shadow:0 5px 18px rgba(65,204,168,.12);
+  transition:transform .16s ease,filter .16s ease,border-color .16s ease;
+}
+button:hover{filter:brightness(1.06);transform:translateY(-1px)}
+button:active{transform:translateY(0)}
+button:disabled{opacity:.48;cursor:wait;transform:none}
+button.secondary{
+  background:rgba(117,151,184,.1);color:#cce0f1;border:1px solid var(--line);box-shadow:none;
+}
+button.danger{background:rgba(255,119,127,.14);color:#ffb6bb;border:1px solid rgba(255,119,127,.2);box-shadow:none}
+input,textarea,select{
+  width:100%;background:#0a1728;border:1px solid rgba(143,171,204,.2);
+  color:var(--text);padding:12px 13px;border-radius:11px;margin:7px 0;
+  font:inherit;font-size:13px;outline:none;
+}
+input:focus,textarea:focus,select:focus{border-color:rgba(88,224,178,.7);box-shadow:0 0 0 3px rgba(88,224,178,.09)}
+input::placeholder,textarea::placeholder{color:#657991}
+.field label,.card>label{font-size:11px;color:var(--muted);letter-spacing:.035em}
+textarea{min-height:88px;resize:vertical}
+.match{padding:20px}
+.match-league,.section-title,.market-title{color:var(--accent);font-size:11px;letter-spacing:.08em;font-weight:700}
+.match-teams{gap:12px;font-size:14px}
+.score{color:var(--accent);font-weight:800}
+.match-info{color:var(--muted);font-size:11px}
+.match button{margin-top:16px}
+.result-item,.prediction,.advanced-field{
+  background:rgba(6,16,29,.52);border:1px solid var(--line);border-radius:12px;padding:13px;
+}
+.result-item strong,.prediction strong,.advanced-value{color:var(--accent)}
+.badge{background:rgba(88,224,178,.1);color:#8be9ca;border:1px solid rgba(88,224,178,.13);padding:5px 9px}
+.article{border-color:var(--line)}
+.article a,a{color:#75dec3}
+.provider{border-color:var(--line)}
+hr,.nav-divider{border-color:var(--line)}
+details>summary{cursor:pointer;color:#dce9f7;padding:4px 0}
+.loading{color:var(--accent)}
+#home.active{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px}
+#home>.hero,#home>h3,#home>.card:last-child{grid-column:1/-1}
+#home>h3{margin:3px 0 0}
+#home>.card{min-height:126px}
+#home>.card h2{font-size:30px;margin:9px 0}
+nav{
+  position:fixed;left:18px;top:92px;bottom:18px;width:204px;z-index:25;
+  display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+  gap:5px;padding:15px 11px;background:rgba(14,27,44,.94);
+  border:1px solid var(--line);border-radius:19px;backdrop-filter:blur(18px);
+  box-shadow:var(--shadow);
+}
+.nav-caption{margin:4px 10px 10px;color:#647b96;font-size:9px;font-weight:800;letter-spacing:.16em}
+nav button{
+  display:flex;align-items:center;gap:12px;width:100%;min-height:43px;
+  background:transparent;color:#9eb0c5;border:1px solid transparent;
+  box-shadow:none;text-align:left;padding:9px 11px;border-radius:11px;font-size:12px;
+}
+nav button:hover{background:rgba(255,255,255,.045);color:#e8f4ff;transform:none}
+nav button.active{
+  background:linear-gradient(100deg,rgba(88,224,178,.15),rgba(79,198,232,.07));
+  border-color:rgba(88,224,178,.15);color:#8cebc9;
+}
+.nav-icon{width:20px;text-align:center;font-size:16px}
+.nav-divider{height:1px;border-top:1px solid var(--line);margin:8px 4px}
+.nav-private-note{margin-top:auto;padding:11px 9px 4px;color:#7e93aa;font-size:10px;display:flex;align-items:center;gap:8px}
+.private-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px rgba(88,224,178,.7)}
+#home.active~*{}
+main{margin-left:238px;max-width:1320px}
+.access-gate{
+  position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:22px;
+  background:rgba(4,11,21,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+}
+.access-gate[hidden]{display:none}
+body.locked header,body.locked main,body.locked nav{
+  filter:blur(9px);pointer-events:none;user-select:none;
+}
+.access-panel{
+  width:min(100%,410px);padding:34px 30px 25px;text-align:center;
+  background:linear-gradient(150deg,#172940,#0d1b2c);
+  border:1px solid rgba(112,224,195,.22);border-radius:25px;
+  box-shadow:0 28px 100px rgba(0,0,0,.5);
+}
+.access-emblem{
+  width:58px;height:58px;display:grid;place-items:center;margin:0 auto 18px;
+  border-radius:18px;background:rgba(88,224,178,.12);border:1px solid rgba(88,224,178,.22);font-size:25px;
+}
+.access-eyebrow{color:var(--accent);font-size:9px;font-weight:800;letter-spacing:.19em}
+.access-panel h2{font-size:25px;letter-spacing:.04em;margin:8px 0}
+.access-description{color:#aabbd0;font-size:12px;line-height:1.7;margin:0 0 24px}
+.access-panel form{text-align:left}
+.access-panel label{display:block;color:#c9d8e8;font-size:11px;font-weight:650;margin:0 0 5px}
+.access-panel input{margin:0 0 13px;height:48px}
+.access-panel form button{width:100%;height:47px}
+.access-feedback{min-height:18px;color:#91a4bd;font-size:11px;line-height:1.6;text-align:center;margin:13px 0 0}
+.access-config-button{width:100%;margin-top:4px}
+.access-footnote{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:24px;color:#71869f;font-size:8px;letter-spacing:.15em}
+.access-footnote span{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+@media(max-width:899px){
+  header{padding:13px 16px}
+  main{margin:0 auto;padding:22px 16px 116px}
+  nav{
+    left:0;right:0;top:auto;bottom:0;width:100%;height:76px;
+    flex-direction:row;align-items:center;justify-content:flex-start;gap:4px;
+    padding:7px 8px calc(7px + env(safe-area-inset-bottom));
+    border-radius:17px 17px 0 0;border-left:0;border-right:0;border-bottom:0;
+    overflow-x:auto;overflow-y:hidden;
+  }
+  nav button{flex:0 0 68px;min-width:68px;min-height:56px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:5px 3px;text-align:center;font-size:9px}
+  .nav-icon{font-size:16px;width:auto}
+  .nav-caption,.nav-divider,.nav-private-note{display:none}
+}
+@media(max-width:520px){
+  #home.active{grid-template-columns:1fr;gap:0}
+  #home>.hero,#home>h3,#home>.card:last-child{grid-column:1}
+  .hero{padding:23px 20px;border-radius:20px}
+  section>h2{font-size:22px}
+  .card,.match{padding:16px;border-radius:15px}
+  .access-panel{padding:29px 22px 22px}
+  header p{font-size:8px;letter-spacing:.08em}
+  .lock-app-button{padding:8px 10px;font-size:10px}
+}
+
 </style>
 </head>
 
 <body>
 
+<div id="access-gate" class="access-gate" role="dialog" aria-modal="true" aria-labelledby="access-title">
+  <div class="access-panel">
+    <div class="access-emblem">⚽</div>
+    <p class="access-eyebrow">ESPACE PERSONNEL • ACCÈS PRIVÉ</p>
+    <h2 id="access-title">BET AGENT AI</h2>
+    <p class="access-description">Cette plateforme est réservée à ton usage personnel. Entre ton mot de passe pour ouvrir ton espace.</p>
+    <form id="access-form">
+      <label for="access-password">Mot de passe</label>
+      <input id="access-password" type="password" autocomplete="current-password" placeholder="Saisir le mot de passe" maxlength="128" required>
+      <button id="access-submit" type="submit">Déverrouiller l'application <span aria-hidden="true">→</span></button>
+      <p id="access-feedback" class="access-feedback" aria-live="polite">Session privée d'une durée d'une heure.</p>
+    </form>
+    <div id="access-server-config" hidden>
+      <label for="access-backend-url">Adresse du serveur Cloudflare</label>
+      <input id="access-backend-url" type="url" placeholder="https://ton-worker.workers.dev">
+      <button type="button" class="access-config-button" onclick="saveGateBackendUrl()">Enregistrer le serveur</button>
+      <p class="access-feedback">La protection doit aussi être configurée dans les secrets Cloudflare.</p>
+    </div>
+    <div class="access-footnote"><span></span> SESSION CHIFFRÉE • EXPIRATION APRÈS 1 H</div>
+  </div>
+</div>
+
 <header>
-<h1>⚽ BET AGENT AI</h1>
-<p>FOOTBALL INTELLIGENCE • ANALYSE & PRÉDICTIONS • VERSION 4.5</p>
+  <div class="brand-lockup">
+    <div class="brand-mark">⚽</div>
+    <div>
+      <h1>BET AGENT AI</h1>
+      <p>FOOTBALL INTELLIGENCE <span>•</span> ESPACE PERSONNEL</p>
+    </div>
+  </div>
+  <button id="lock-app" class="lock-app-button" type="button" onclick="lockApp()" aria-label="Verrouiller l'application">Verrouiller <span aria-hidden="true">↗</span></button>
 </header>
 
 <main>
@@ -255,7 +486,7 @@ a{overflow-wrap:anywhere}
 <p class="notice">Les pronostics sont générés automatiquement lors d'une analyse de match programmé. Les analyses manuelles ne sont pas enregistrées.</p>
 <div class="card">
 <h3>Décision principale par match</h3>
-<p class="notice">Une seule issue principale est affichée par rencontre. Si le niveau de preuve est insuffisant, l'application montre l'issue 1X2 la plus probable sans la présenter comme un pronostic validé. Les anciens enregistrements restent dans l'historique détaillé.</p>
+<p class="notice">Une seule sélection principale est affichée par rencontre lorsqu'elle passe les seuils de validation. Si les preuves sont insuffisantes, aucune sélection n'est proposée. Les estimations 1X2 restent séparées et indicatives. Les anciens enregistrements restent dans l'historique détaillé.</p>
 <button class="secondary" onclick="loadPrimaryDecisions()">Actualiser les décisions</button>
 <div id="primary-decisions-list" class="notice">Chargement des décisions principales...</div>
 </div>
@@ -405,15 +636,18 @@ a{overflow-wrap:anywhere}
 </section>
 </main>
 
-<nav>
-<button onclick="show('home')">⌂ Accueil</button>
-<button onclick="show('matches')">⚽ Matchs</button>
-<button onclick="show('live')">🔴 LIVE</button>
-<button onclick="show('analysis')">✦ Analyse</button>
-<button onclick="show('predictions')">📊 Pronostics</button>
-<button onclick="show('intelligence')">🌐 Intelligence</button>
-<button onclick="show('settings')">⚙ Paramètres</button>
-<button onclick="show('advanced-lab')">🧠 Laboratoire+</button>
+<nav aria-label="Navigation principale">
+  <p class="nav-caption">ESPACE DE TRAVAIL</p>
+  <button data-target="home" class="active" onclick="show('home')"><span class="nav-icon">⌂</span><span>Accueil</span></button>
+  <button data-target="matches" onclick="show('matches')"><span class="nav-icon">⚽</span><span>Matchs</span></button>
+  <button data-target="live" onclick="show('live')"><span class="nav-icon">◉</span><span>Centre LIVE</span></button>
+  <button data-target="analysis" onclick="show('analysis')"><span class="nav-icon">✦</span><span>Analyse</span></button>
+  <button data-target="predictions" onclick="show('predictions')"><span class="nav-icon">▤</span><span>Pronostics</span></button>
+  <button data-target="intelligence" onclick="show('intelligence')"><span class="nav-icon">⌁</span><span>Intelligence</span></button>
+  <button data-target="advanced-lab" onclick="show('advanced-lab')"><span class="nav-icon">⌘</span><span>Laboratoire+</span></button>
+  <div class="nav-divider"></div>
+  <button data-target="settings" onclick="show('settings')"><span class="nav-icon">⚙</span><span>Paramètres</span></button>
+  <div class="nav-private-note"><span class="private-dot"></span> Espace privé actif</div>
 </nav>
 
 <script>
@@ -460,14 +694,19 @@ function saveBackendUrl() {
   window.setTimeout(() => window.location.reload(), 400);
 }
 
+let accessToken = sessionStorage.getItem("BET_AGENT_ACCESS_TOKEN") || "";
+let accessExpiryTimer = null;
+let appBooted = false;
+
 async function api(path, options = {}) {
   if (!API_URL) {
-    throw new Error("Adresse du serveur Cloudflare non configurée. Ouvre Paramètres et enregistre l’adresse du Worker.");
+    throw new Error("Adresse du serveur Cloudflare non configurée. Ouvre l'écran d'accès pour l'enregistrer.");
   }
   const response = await fetch(API_URL + path, {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      ...(accessToken ? { Authorization: "Bearer " + accessToken } : {}),
       ...(options.headers || {})
     }
   });
@@ -481,6 +720,11 @@ async function api(path, options = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && path !== "/api/auth/login") {
+      sessionStorage.removeItem("BET_AGENT_ACCESS_TOKEN");
+      accessToken = "";
+      showAccessGate("Ta session a expiré. Saisis à nouveau le mot de passe pour continuer.");
+    }
     throw new Error(
       data.message ||
       data.error ||
@@ -501,6 +745,9 @@ function show(id) {
   });
 
   document.getElementById(id).classList.add("active");
+  document.querySelectorAll("nav button[data-target]").forEach(button => {
+    button.classList.toggle("active", button.dataset.target === id);
+  });
   window.scrollTo(0, 0);
 
   if (id === "matches" && fixtures.length === 0) loadMatches();
@@ -2394,15 +2641,138 @@ async function loadReports() {
 // INITIALISATION
 // ======================================
 
-document.addEventListener("DOMContentLoaded", () => {
+function showAccessGate(message) {
+  const gate = document.getElementById("access-gate");
+  const feedback = document.getElementById("access-feedback");
+  if (gate) gate.hidden = false;
+  window.BET_AGENT_AUTHENTICATED = false;
+  document.body.classList.add("locked");
+  if (feedback && message) feedback.textContent = message;
+  const password = document.getElementById("access-password");
+  if (password) window.setTimeout(() => password.focus(), 80);
+}
+
+function hideAccessGate(expiresAt) {
+  const gate = document.getElementById("access-gate");
+  if (gate) gate.hidden = true;
+  window.BET_AGENT_AUTHENTICATED = true;
+  window.dispatchEvent(new Event("bet-agent-unlocked"));
+  document.body.classList.remove("locked");
+  if (accessExpiryTimer) window.clearTimeout(accessExpiryTimer);
+  const remaining = Math.max(0, Number(expiresAt) - Date.now());
+  accessExpiryTimer = window.setTimeout(
+    () => lockApp("La session d'une heure est terminée. Saisis à nouveau le mot de passe."),
+    remaining
+  );
+}
+
+function lockApp(message = "Application verrouillée. Entre le mot de passe pour reprendre.") {
+  if (accessExpiryTimer) window.clearTimeout(accessExpiryTimer);
+  accessToken = "";
+  sessionStorage.removeItem("BET_AGENT_ACCESS_TOKEN");
+  const password = document.getElementById("access-password");
+  if (password) password.value = "";
+  showAccessGate(message);
+}
+
+function saveGateBackendUrl() {
+  const field = document.getElementById("access-backend-url");
+  let value = String(field?.value || "").trim();
+  while (value.endsWith("/")) value = value.slice(0, -1);
+  const feedback = document.getElementById("access-feedback");
+  if (!value.toLowerCase().startsWith("https://")) {
+    if (feedback) feedback.textContent = "L'adresse doit commencer par https://.";
+    return;
+  }
+  localStorage.setItem("BET_AGENT_API_URL", value);
+  if (feedback) feedback.textContent = "Adresse enregistrée. Rechargement...";
+  window.setTimeout(() => window.location.reload(), 350);
+}
+
+async function initializePrivateAccess() {
+  const config = document.getElementById("access-server-config");
+  if (!API_URL) {
+    if (config) config.hidden = false;
+    showAccessGate("Configure d'abord l'adresse de ton Worker Cloudflare.");
+    return false;
+  }
+  try {
+    const statusResponse = await fetch(API_URL + "/api/auth/status");
+    const status = await statusResponse.json();
+    if (!statusResponse.ok || !status.enabled) {
+      showAccessGate("Protection serveur non configurée. Ajoute les deux secrets demandés dans Cloudflare.");
+      return false;
+    }
+    if (accessToken) {
+      try {
+        const session = await api("/api/auth/session");
+        hideAccessGate(session.expiresAt);
+        return true;
+      } catch {
+        sessionStorage.removeItem("BET_AGENT_ACCESS_TOKEN");
+        accessToken = "";
+      }
+    }
+    showAccessGate("Session privée d'une heure. Saisis ton mot de passe pour ouvrir l'application.");
+    return false;
+  } catch (error) {
+    showAccessGate("Impossible de joindre le serveur : " + error.message);
+    return false;
+  }
+}
+
+async function submitAccessPassword(event) {
+  event.preventDefault();
+  const input = document.getElementById("access-password");
+  const button = document.getElementById("access-submit");
+  const feedback = document.getElementById("access-feedback");
+  if (!API_URL) {
+    showAccessGate("Adresse du Worker manquante.");
+    return;
+  }
+  button.disabled = true;
+  feedback.textContent = "Vérification...";
+  try {
+    const response = await fetch(API_URL + "/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: input.value })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.token) {
+      throw new Error(data.error || data.message || "Accès refusé.");
+    }
+    accessToken = data.token;
+    sessionStorage.setItem("BET_AGENT_ACCESS_TOKEN", accessToken);
+    input.value = "";
+    hideAccessGate(data.expiresAt);
+    startApplication();
+  } catch (error) {
+    feedback.textContent = error.message;
+    feedback.style.color = "var(--danger)";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function startApplication() {
+  if (appBooted) return;
+  appBooted = true;
   loadUsage();
   loadMatches();
   loadLive();
+  loadCatalog();
   window.setInterval(() => {
     const liveSection = document.getElementById("live");
-    if (liveSection && liveSection.classList.contains("active")) loadLive();
+    if (window.BET_AGENT_AUTHENTICATED && liveSection && liveSection.classList.contains("active")) loadLive();
   }, 120000);
-  loadCatalog();
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const form = document.getElementById("access-form");
+  if (form) form.addEventListener("submit", submitAccessPassword);
+  const ready = await initializePrivateAccess();
+  if (ready) startApplication();
 });
 async function loadScientificLaboratory(kind) {
   const output = document.getElementById("scientific-laboratory-output");

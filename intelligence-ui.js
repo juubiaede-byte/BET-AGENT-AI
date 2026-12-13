@@ -1,7 +1,7 @@
 (function(){
 const API=(window.BET_AGENT_API_URL||"").replace(/\/+$/, "");
 const $=id=>document.getElementById(id);
-async function get(path){if(!API)throw Error("Adresse du serveur Cloudflare non configurée dans Paramètres.");const r=await fetch(API+path);const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"HTTP "+r.status);return d;}
+async function get(path){if(!API)throw Error("Adresse du serveur Cloudflare non configurée dans Paramètres.");const token=sessionStorage.getItem("BET_AGENT_ACCESS_TOKEN")||"";const r=await fetch(API+path,{headers:token?{Authorization:"Bearer "+token}:{}});const d=await r.json().catch(()=>({}));if(r.status===401&&typeof window.lockApp==="function")window.lockApp("Session expirée. Saisis à nouveau le mot de passe.");if(!r.ok)throw Error(d.error||"HTTP "+r.status);return d;}
 function add(root,tag,value,cls){const e=document.createElement(tag);e.textContent=value==null?"—":String(value);if(cls)e.className=cls;root.appendChild(e);return e;}
 function card(root,title){const c=document.createElement("div");c.className="card";add(c,"h3",title,"green");root.appendChild(c);return c;}
 function date(v){return v?new Date(v).toLocaleString("fr-FR"):"date inconnue";}
@@ -13,11 +13,17 @@ async function sources(){const root=$("intelligence-sources");try{const d=await 
 
 async function agentRequest(path, options={}) {
   if (!API) throw Error("Adresse du serveur Cloudflare non configurée.");
+  const token = sessionStorage.getItem("BET_AGENT_ACCESS_TOKEN") || "";
   const response = await fetch(API + path, {
     ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...(options.headers || {})
+    }
   });
   const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && typeof window.lockApp === "function") window.lockApp("Session expirée. Saisis à nouveau le mot de passe.");
   if (!response.ok) throw Error(data.error || "HTTP " + response.status);
   return data;
 }
@@ -188,9 +194,9 @@ async function initSupervisor() {
     add(status, "p", "État du superviseur indisponible : " + error.message, "error");
   }
   await loadSupervisorReports(output);
-  window.setInterval(() => loadSupervisorReports(output), 60000);
+  window.setInterval(() => { if (window.BET_AGENT_AUTHENTICATED) loadSupervisorReports(output); }, 60000);
 }
 
 function refresh(){overview();sources();list("/api/intelligence/predictions","intelligence-predictions","predictions");list("/api/intelligence/coupons","intelligence-coupons","coupons");list("/api/intelligence/polls","intelligence-polls","polls");performance();webStatus();}
-document.addEventListener("DOMContentLoaded",()=>{$("intelligence-refresh").addEventListener("click",refresh);$("intelligence-compare").addEventListener("click",compare);const webRefresh=$("intelligence-web-refresh");if(webRefresh)webRefresh.addEventListener("click",webStatus);refresh();initAgent();initSupervisor();});
+document.addEventListener("DOMContentLoaded",()=>{$("intelligence-refresh").addEventListener("click",refresh);$("intelligence-compare").addEventListener("click",compare);const webRefresh=$("intelligence-web-refresh");if(webRefresh)webRefresh.addEventListener("click",webStatus);const initialize=()=>{if(!window.BET_AGENT_AUTHENTICATED)return;refresh();initAgent();initSupervisor();};window.addEventListener("bet-agent-unlocked",initialize);if(window.BET_AGENT_AUTHENTICATED)initialize();});
 })();
