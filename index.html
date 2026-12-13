@@ -2107,21 +2107,57 @@ async function analyzeSingleFixture(fixture,output){
   catch(error){addText(output,"p","Échec de l'analyse : "+error.message,"error");}finally{if(button)button.disabled=false;}
 }
 async function loadCouponToday(){
-  const container=document.getElementById("coupon-list"),dateLabel=document.getElementById("coupon-date"),button=document.getElementById("coupon-refresh");if(!container)return;if(button)button.disabled=true;
-  container.textContent="Chargement des rencontres et des décisions...";const today=localDateKey(new Date());if(dateLabel)dateLabel.textContent="Date locale : "+new Date().toLocaleDateString("fr-FR");
+  const container=document.getElementById("coupon-list");
+  const dateLabel=document.getElementById("coupon-date");
+  const button=document.getElementById("coupon-refresh");
+  if(!container)return;
+  if(button)button.disabled=true;
+  const now=new Date();
+  const today=localDateKey(now);
+  if(dateLabel)dateLabel.textContent="Date locale : "+now.toLocaleDateString("fr-FR")+" • Source : analyses déjà enregistrées";
+  container.textContent="Lecture des analyses enregistrées dans la base de données...";
   try{
-    const [fixtureData,analysisData]=await Promise.all([api("/api/fixtures"),api("/api/analyses")]);
-    const matches=(fixtureData.response||[]).filter(item=>localDateKey(item.utcDate)===today),byFixture=new Map((analysisData.analyses||[]).map(row=>[String(row.fixture_id||""),row]));
-    container.replaceChildren();if(!matches.length){addText(container,"p","Aucun match programmé aujourd'hui dans les prochaines 48 heures.","notice");return;}
-    matches.sort((a,b)=>new Date(a.utcDate)-new Date(b.utcDate));
-    matches.forEach(fixture=>{
-      const row=byFixture.get("football-data:"+String(fixture.id)),card=document.createElement("div");card.className="card";
-      addText(card,"h3",(fixture.homeTeam?.name||"Domicile")+" — "+(fixture.awayTeam?.name||"Extérieur"));addText(card,"p",(fixture.competition?.name||"Compétition inconnue")+" • "+formatDate(fixture.utcDate),"small");
-      if(row){const decision=row.analysis?.decision||{};if(decision.status==="recommended"&&decision.recommendation){const pick=decision.recommendation;addText(card,"p","Décision principale : "+(pick.label||pick.market+" — "+pick.selection),"success");addText(card,"p","Probabilité : "+pick.probability+"% • Confiance : "+(decision.confidence||"non évaluée"),"notice");}else addText(card,"p","Aucune sélection validée pour ce match.","notice");const deep=document.createElement("button");deep.className="secondary";deep.textContent="Approfondir cette analyse";const output=document.createElement("div");output.className="analysis-deep-output";deep.addEventListener("click",()=>runDeepAnalysis(row,output));card.appendChild(deep);card.appendChild(output);}
-      else{addText(card,"p","Analyse non encore réalisée.","notice");const analyze=document.createElement("button");analyze.textContent="Analyser ce match";analyze.addEventListener("click",()=>analyzeSingleFixture(fixture,card));card.appendChild(analyze);}
+    // Coupon strictement en lecture seule : aucune récupération de calendrier,
+    // aucun appel aux fournisseurs sportifs, aucune recherche externe et aucune analyse.
+    const analysisData=await api("/api/analyses");
+    const rows=(analysisData.analyses||[])
+      .filter(row=>{
+        const kickoff=new Date(row.match_start);
+        return Number.isFinite(kickoff.getTime())&&kickoff.getTime()>now.getTime()&&localDateKey(kickoff)===today;
+      })
+      .sort((a,b)=>new Date(a.match_start)-new Date(b.match_start));
+    container.replaceChildren();
+    if(!rows.length){
+      addText(container,"p","Aucune analyse déjà enregistrée pour un match d'aujourd'hui dont le coup d'envoi n'a pas encore eu lieu. Le Coupon ne va pas chercher de nouveaux matchs.","notice");
+      return;
+    }
+    addText(container,"p",rows.length+" match(s) analysé(s), pas encore commencé(s). Données issues uniquement de la base de données.","small");
+    rows.forEach(row=>{
+      const card=document.createElement("div");
+      card.className="card";
+      const analysis=row.analysis||{};
+      const decision=analysis.decision||{};
+      const probs=analysis.marketProbabilities||analysis.probabilities||{};
+      addText(card,"h3",(row.home_team||"Domicile")+" — "+(row.away_team||"Extérieur"));
+      addText(card,"p",formatDate(row.match_start),"small");
+      if(decision.status==="recommended"&&decision.recommendation){
+        const pick=decision.recommendation;
+        addText(card,"p","Décision principale : "+(pick.label||pick.market+" — "+pick.selection),"success");
+        addText(card,"p","Probabilité estimée : "+pick.probability+"% • Confiance : "+(decision.confidence||"non évaluée"),"notice");
+      }else{
+        addText(card,"p","Aucune sélection validée : les preuves ou l'échantillon ne suffisent pas. Aucune recommandation n'est proposée.","notice");
+      }
+      if(Number.isFinite(Number(probs.homeWin))&&Number.isFinite(Number(probs.draw))&&Number.isFinite(Number(probs.awayWin))){
+        addText(card,"p","1X2 indicatif : domicile "+probs.homeWin+"% • nul "+probs.draw+"% • extérieur "+probs.awayWin+"%","small");
+      }
+      if(row.created_at)addText(card,"p","Analyse enregistrée : "+formatDate(row.created_at),"small");
       container.appendChild(card);
     });
-  }catch(error){container.textContent="Impossible de charger le coupon : "+error.message;}finally{if(button)button.disabled=false;}
+  }catch(error){
+    container.textContent="Impossible de lire les analyses enregistrées : "+error.message;
+  }finally{
+    if(button)button.disabled=false;
+  }
 }
 async function runDeepAnalysis(row,output){
   if(!row||!output)return;
