@@ -87,6 +87,9 @@ module.exports = function registerAiSupervisor(app) {
     "Contrôle uniquement la cohérence des données, des probabilités et des limites méthodologiques fournies. " +
     "N'invente aucune donnée externe. Signale explicitement les données absentes. " +
     "Une estimation Poisson basée sur peu de matchs ne doit pas être présentée comme fiable. " +
+    "Les preuves multi-fournisseurs sont des corroborations : vérifie leur correspondance exacte, leur fraîcheur et leurs contradictions. " +
+    "Ne mélange pas des probabilités ou cotes de sources différentes comme si elles étaient comparables. " +
+    "Ne laisse jamais une source isolée remplacer les données statistiques principales ; signale les conflits et les sources absentes. " +
     "Retourne uniquement un objet JSON avec les clés verdict (coherent|caution|insufficient), confidence (0 à 100), summary, issues (tableau), missingData (tableau), checks (tableau).";
 
   async function askGroq(payload) {
@@ -163,6 +166,14 @@ module.exports = function registerAiSupervisor(app) {
       missingData.push("Absences, compositions probables et cotes non intégrées à cette analyse.");
     }
     if (analysis.warning) missingData.push(String(analysis.warning).slice(0, 220));
+    const providerFusion = safeObject(analysis.providerHubEvidence);
+    const providerConflicts = Array.isArray(providerFusion.conflicts) ? providerFusion.conflicts : [];
+    if (providerConflicts.length) {
+      missingData.push("Contradictions à vérifier entre fournisseurs : " + providerConflicts.map(item => item.type || "inconnue").join(", ") + ".");
+    }
+    if (!providerFusion.providerCount) {
+      missingData.push("Aucune corroboration de match suffisamment fiable issue du hub multi-fournisseurs.");
+    }
 
     return {
       status: issues.length ? "blocked" : (missingData.length ? "caution" : "checks_passed"),
@@ -227,6 +238,20 @@ module.exports = function registerAiSupervisor(app) {
           observations: (Array.isArray(analysis.externalEvidence?.observations) ? analysis.externalEvidence.observations : []).slice(0, 8),
           consensus: (Array.isArray(analysis.externalEvidence?.consensus) ? analysis.externalEvidence.consensus : []).slice(0, 6),
           polls: (Array.isArray(analysis.externalEvidence?.polls) ? analysis.externalEvidence.polls : []).slice(0, 5)
+        },
+        providerHubEvidence: {
+          status: analysis.providerHubEvidence?.status || "unavailable",
+          collectionDate: analysis.providerHubEvidence?.collectionDate || null,
+          collectionCached: Boolean(analysis.providerHubEvidence?.collectionCached),
+          providerCount: Number(analysis.providerHubEvidence?.providerCount || 0),
+          providers: (Array.isArray(analysis.providerHubEvidence?.providers) ? analysis.providerHubEvidence.providers : []).slice(0, 10),
+          providerStatuses: (Array.isArray(analysis.providerHubEvidence?.providerStatuses) ? analysis.providerHubEvidence.providerStatuses : []).slice(0, 12),
+          collectionSummary: analysis.providerHubEvidence?.collectionSummary || null,
+          kickoffSpreadMinutes: analysis.providerHubEvidence?.kickoffSpreadMinutes || 0,
+          conflicts: (Array.isArray(analysis.providerHubEvidence?.conflicts) ? analysis.providerHubEvidence.conflicts : []).slice(0, 5),
+          observations: (Array.isArray(analysis.providerHubEvidence?.observations) ? analysis.providerHubEvidence.observations : []).slice(0, 10),
+          usagePolicy: analysis.providerHubEvidence?.usagePolicy || null,
+          note: analysis.providerHubEvidence?.note || null
         }
       },
       deterministicAudit: deterministic

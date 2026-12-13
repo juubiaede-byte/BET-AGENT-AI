@@ -255,6 +255,7 @@ function registerFootballProviderHub(app, cacheStore = {}) {
       note: "Configured means a secret is present; it does not mean the provider was successfully tested."
     });
   });
+  return { collectDate };
 }
 
 module.exports = { registerFootballProviderHub };
