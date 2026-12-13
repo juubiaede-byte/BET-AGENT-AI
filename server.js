@@ -4,6 +4,12 @@ const registerIntelligence = require("./intelligence");
 const registerIntelligenceAgent = require("./intelligence-agent");
 const buildForecastResearch = require("./forecast-research-engine");
 const buildOutcomeBasinAtlas = require("./outcome-basin-atlas");
+const { evaluateHistoricalPredictions } = require("./historical-evaluation-engine");
+const { buildModelDisagreement } = require("./model-disagreement-engine");
+const { auditDataQuality } = require("./data-quality-audit");
+const { runMonteCarlo } = require("./monte-carlo-engine");
+const { buildDiscoveryResearch } = require("./discovery-research-engine");
+const { buildResearchPriority } = require("./research-priority-engine");
 
 const app = express();
 app.use(cors());
@@ -1311,6 +1317,38 @@ if (h > a) homeWin += p;
 
 }
 
+
+const expectedGoals = { home: expectedHome, away: expectedAway };
+const forecastResearch = buildForecastResearch({
+  homeForm: homeHomeForm,
+  awayForm: awayAwayForm,
+  expectedGoals
+});
+const outcomeBasinAtlas = buildOutcomeBasinAtlas({ expectedGoals });
+const monteCarlo = runMonteCarlo({ expectedGoals, simulations: 10000 });
+const discoveryResearch = buildDiscoveryResearch({
+  homeForm: homeHomeForm,
+  awayForm: awayAwayForm,
+  expectedGoals
+});
+const modelDisagreement = buildModelDisagreement({
+  probabilities: {
+    homeWin: percent(homeWin),
+    draw: percent(draw),
+    awayWin: percent(awayWin)
+  },
+  forecastResearch,
+  outcomeBasinAtlas,
+  monteCarlo
+});
+const researchPriority = buildResearchPriority({
+  homeForm: homeHomeForm,
+  awayForm: awayAwayForm,
+  forecastResearch,
+  atlas: outcomeBasinAtlas,
+  disagreement: modelDisagreement
+});
+
 return {
 method: "Poisson avec distinction domicile/extérieur",
 
@@ -1347,9 +1385,17 @@ calculation: {
     "Moyenne entre buts marqués à l'extérieur par l'équipe visiteuse et buts encaissés à domicile par l'équipe qui reçoit."  
 },  
 
-forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
+forecastResearch,
 
-outcomeBasinAtlas: buildOutcomeBasinAtlas({ expectedGoals: { home: expectedHome, away: expectedAway } }),
+outcomeBasinAtlas,
+
+monteCarlo,
+
+discoveryResearch,
+
+modelDisagreement,
+
+researchPriority,
 
 warning:
   "Estimation statistique basée sur les résultats fournis. Elle ne garantit pas le résultat."
@@ -2544,7 +2590,12 @@ features: [
 "Performance par marché",
 "Rapport quotidien Groq",
 "Rétention des pronostics 30 jours",
-"Protection par quotas API"
+"Protection par quotas API",
+"Laboratoire Monte-Carlo reproductible",
+"Comparaison des désaccords entre modèles",
+"Évaluation historique Brier, Log Loss et RPS",
+"Audit de qualité des données",
+"Recherche exploratoire et scénarios contrefactuels"
 ],
 endpoints: [
 "/api/live",
@@ -2568,9 +2619,74 @@ endpoints: [
 "/api/predictions/performance",
 "/api/predictions/settle",
 "/api/reports",
-"/api/usage"
+"/api/usage",
+"/api/laboratory/evaluation",
+"/api/laboratory/data-quality",
+"/api/laboratory/model-disagreement"
 ]
 });
+});
+
+// =====================================
+ // LABORATOIRES : EVALUATION, DESACCORD, QUALITE
+ // Routes en lecture seule, sans nouvelle table ni fournisseur.
+ // =====================================
+
+app.get("/api/laboratory/evaluation", async (req, res) => {
+  try {
+    const limit = Math.min(10000, Math.max(1, Number(req.query.limit) || 10000));
+    const rows = await dbRequest("predictions?select=fixture_id,match_start,market,selection,probability,status,actual_selection&order=match_start.asc&limit=" + limit);
+    res.json({
+      app: "BET AGENT AI",
+      laboratory: "historical-evaluation",
+      evaluation: evaluateHistoricalPredictions(rows),
+      generatedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message, laboratory: "historical-evaluation" });
+  }
+});
+
+app.get("/api/laboratory/data-quality", async (req, res) => {
+  try {
+    const [predictions, analyses] = await Promise.all([
+      dbRequest("predictions?select=prediction_key,fixture_id,match_start,probability,status,actual_selection&limit=10000"),
+      dbRequest("match_analyses?select=analysis&limit=1000").catch(() => [])
+    ]);
+    res.json({
+      app: "BET AGENT AI",
+      laboratory: "data-quality-audit",
+      audit: auditDataQuality(predictions, analyses),
+      generatedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message, laboratory: "data-quality-audit" });
+  }
+});
+
+app.get("/api/laboratory/model-disagreement", async (req, res) => {
+  try {
+    const fixtureId = String(req.query.fixtureId || "").trim();
+    if (fixtureId.length > 160) throw httpError("Identifiant de match invalide.", 400);
+    const filter = fixtureId
+      ? "match_analyses?fixture_id=eq." + encodeURIComponent(fixtureId) + "&select=fixture_id,home_team,away_team,analysis,created_at&order=created_at.desc&limit=1"
+      : "match_analyses?select=fixture_id,home_team,away_team,analysis,created_at&order=created_at.desc&limit=25";
+    const rows = await dbRequest(filter);
+    res.json({
+      app: "BET AGENT AI",
+      laboratory: "model-disagreement",
+      results: rows.map(row => ({
+        fixtureId: row.fixture_id,
+        home: row.home_team,
+        away: row.away_team,
+        createdAt: row.created_at,
+        comparison: buildModelDisagreement(row.analysis || {})
+      })),
+      note: "Comparaison descriptive des moteurs disponibles ; aucune cote de marché n'est inventée."
+    });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message, laboratory: "model-disagreement" });
+  }
 });
 
 // =====================================

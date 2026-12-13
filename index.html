@@ -258,6 +258,17 @@ a{overflow-wrap:anywhere}
 <button class="secondary" onclick="loadPerformance()">Performances</button>
 </div>
 <div id="performance-list" class="notice">Chargement des performances...</div>
+
+<div class="card">
+<h3>Laboratoires scientifiques — Évaluation et contrôle</h3>
+<p class="notice">Ces diagnostics utilisent uniquement les enregistrements présents dans la base. Les échantillons incomplets sont exclus ; aucune cote ni aucun résultat n'est inventé.</p>
+<div class="controls">
+<button class="secondary" onclick="loadScientificLaboratory('evaluation')">Évaluer les probabilités</button>
+<button class="secondary" onclick="loadScientificLaboratory('data-quality')">Auditer les données</button>
+<button class="secondary" onclick="loadScientificLaboratory('model-disagreement')">Comparer les modèles</button>
+</div>
+<pre id="scientific-laboratory-output" class="notice" style="white-space:pre-wrap;overflow-wrap:anywhere">Choisis un diagnostic pour afficher les résultats.</pre>
+</div>
 </div>
 
 <div class="card">
@@ -1436,6 +1447,67 @@ function displayAnalysis(data, container) {
     container.appendChild(lab);
   }
 
+  if (analysis.monteCarlo) {
+    const monte = document.createElement("div");
+    monte.className = "card";
+    addText(monte, "h3", "Laboratoire Monte-Carlo — simulation reproductible");
+    addText(monte, "p", "Simulations : " + (analysis.monteCarlo.simulations || 0) +
+      " • Statut : " + (analysis.monteCarlo.status || "indisponible"), "notice");
+    if (analysis.monteCarlo.probabilities) {
+      const p = analysis.monteCarlo.probabilities;
+      addText(monte, "p", "1 : " + p.homeWin + "% • N : " + p.draw +
+        "% • 2 : " + p.awayWin + "% • Plus de 2,5 : " + p.over25 + "%", "notice");
+      addText(monte, "p", "Scores simulés : " +
+        (analysis.monteCarlo.topScores || []).map(x => x.score + " (" + x.probability + "%)").join(" • "), "notice");
+    }
+    addText(monte, "p", analysis.monteCarlo.warning || "Simulation expérimentale.", "small");
+    container.appendChild(monte);
+  }
+
+  if (analysis.discoveryResearch) {
+    const discovery = document.createElement("div");
+    discovery.className = "card";
+    addText(discovery, "h3", "Laboratoire de recherche et de découverte");
+    addText(discovery, "p", "Échantillons : domicile " +
+      analysis.discoveryResearch.samples.home + " • extérieur " +
+      analysis.discoveryResearch.samples.away, "notice");
+    addText(discovery, "p", "Observations atypiques : " +
+      (analysis.discoveryResearch.atypicalObservations || []).length +
+      " • Hypothèses à valider : " +
+      (analysis.discoveryResearch.hypotheses || []).length, "notice");
+    (analysis.discoveryResearch.hypotheses || []).forEach(item =>
+      addText(discovery, "p", item.statement + " — " + item.status, "notice"));
+    addText(discovery, "p", analysis.discoveryResearch.temporalBreakDetection.reason, "small");
+    container.appendChild(discovery);
+  }
+
+  if (analysis.researchPriority) {
+    const priority = document.createElement("div");
+    priority.className = "card";
+    addText(priority, "h3", "Priorité de recherche — pas un conseil de pari");
+    addText(priority, "p",
+      "Indice de priorité : " +
+      (analysis.researchPriority.priorityScore === null ? "non calculé" : analysis.researchPriority.priorityScore + "/100") +
+      " • " + analysis.researchPriority.priorityBand,
+      "notice");
+    (analysis.researchPriority.components || []).forEach(item =>
+      addText(priority, "p", item.name + " : " + item.score + "/100 — " + item.reason, "small"));
+    addText(priority, "p", analysis.researchPriority.purpose, "notice");
+    container.appendChild(priority);
+  }
+
+  if (analysis.modelDisagreement) {
+    const disagreement = document.createElement("div");
+    disagreement.className = "card";
+    addText(disagreement, "h3", "Désaccord entre les modèles");
+    addText(disagreement, "p",
+      "Modèles comparés : " + (analysis.modelDisagreement.models || []).length +
+      " • Désaccord : " + analysis.modelDisagreement.disagreement,
+      "notice");
+    addText(disagreement, "p", analysis.modelDisagreement.warning, "small");
+    container.appendChild(disagreement);
+  }
+
   const atlas = analysis.outcomeBasinAtlas;
   renderOutcomeBasinAtlas(atlas, document.getElementById("basin-atlas-output"));
   if (atlas) {
@@ -2135,6 +2207,23 @@ document.addEventListener("DOMContentLoaded", () => {
   }, 120000);
   loadCatalog();
 });
+async function loadScientificLaboratory(kind) {
+  const output = document.getElementById("scientific-laboratory-output");
+  const paths = {
+    evaluation: "/api/laboratory/evaluation",
+    "data-quality": "/api/laboratory/data-quality",
+    "model-disagreement": "/api/laboratory/model-disagreement"
+  };
+  if (!paths[kind]) return;
+  output.textContent = "Calcul du laboratoire en cours...";
+  try {
+    const result = await api(paths[kind]);
+    output.textContent = JSON.stringify(result, null, 2);
+  } catch (error) {
+    output.textContent = "Diagnostic indisponible : " + error.message;
+  }
+}
+
 </script>
 <script src="intelligence-ui.js"></script>
 <script src="advanced-intelligence.js"></script>
