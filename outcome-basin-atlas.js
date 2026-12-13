@@ -12,33 +12,41 @@ function round(value, digits = 1) {
   return Math.round(value * scale) / scale;
 }
 
-function poisson(lambda, goals) {
-  let factorial = 1;
-  for (let i = 2; i <= goals; i++) factorial *= i;
-  return Math.exp(-lambda) * Math.pow(lambda, goals) / factorial;
+function poissonDistribution(lambda) {
+  const probabilities = Array(13).fill(0);
+  probabilities[0] = Math.exp(-lambda);
+  for (let goals = 1; goals <= 12; goals++) {
+    probabilities[goals] = probabilities[goals - 1] * lambda / goals;
+  }
+  return probabilities;
 }
 
 function evaluate(homeRate, awayRate) {
-  const probabilities = { home: 0, draw: 0, away: 0 };
-  let capturedMass = 0;
+  const homeDistribution = poissonDistribution(homeRate);
+  const awayDistribution = poissonDistribution(awayRate);
+  const homeMass = homeDistribution.reduce((sum, value) => sum + value, 0);
+  const awayMass = awayDistribution.reduce((sum, value) => sum + value, 0);
+  const capturedMass = homeMass * awayMass;
+  let homeWin = 0;
+  let draw = 0;
+  let awayGoalsBelowHome = 0;
 
+  // P(Home > Away) is computed from the cumulative away distribution.
   for (let homeGoals = 0; homeGoals <= 12; homeGoals++) {
-    const homeProbability = poisson(homeRate, homeGoals);
-    for (let awayGoals = 0; awayGoals <= 12; awayGoals++) {
-      const probability = homeProbability * poisson(awayRate, awayGoals);
-      capturedMass += probability;
-
-      if (homeGoals > awayGoals) probabilities.home += probability;
-      else if (homeGoals === awayGoals) probabilities.draw += probability;
-      else probabilities.away += probability;
-    }
+    homeWin += homeDistribution[homeGoals] * awayGoalsBelowHome;
+    draw += homeDistribution[homeGoals] * awayDistribution[homeGoals];
+    awayGoalsBelowHome += awayDistribution[homeGoals];
   }
+
+  // The remaining captured mass is P(Away > Home).
+  const awayWin = Math.max(0, capturedMass - homeWin - draw);
+  const probabilities = { home: 0, draw: 0, away: 0 };
 
   // Renormalize the finite score grid so the three outcomes sum to 100%.
   if (capturedMass > 0) {
-    probabilities.home /= capturedMass;
-    probabilities.draw /= capturedMass;
-    probabilities.away /= capturedMass;
+    probabilities.home = homeWin / capturedMass;
+    probabilities.draw = draw / capturedMass;
+    probabilities.away = awayWin / capturedMass;
   }
 
   return { probabilities, capturedMass };
