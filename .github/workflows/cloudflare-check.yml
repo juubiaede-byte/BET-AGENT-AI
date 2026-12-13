@@ -41,12 +41,21 @@ jobs:
           npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/bet-agent-ai-worker.log 2>&1 &
           PID=$!
           trap 'kill "$PID" 2>/dev/null || true' EXIT
+          READY=0
           for attempt in $(seq 1 30); do
             if curl --silent --fail --max-time 2 http://127.0.0.1:8787/ -o /tmp/bet-agent-ai-health.json; then
+              READY=1
               break
             fi
             sleep 1
           done
-          test -s /tmp/bet-agent-ai-health.json
-          grep -q '"app":"BET AGENT AI"' /tmp/bet-agent-ai-health.json
+          if [ "$READY" -ne 1 ]; then
+            cat /tmp/bet-agent-ai-worker.log
+            exit 1
+          fi
+          if ! grep -q '"app":"BET AGENT AI"' /tmp/bet-agent-ai-health.json; then
+            cat /tmp/bet-agent-ai-health.json
+            cat /tmp/bet-agent-ai-worker.log
+            exit 1
+          fi
           cat /tmp/bet-agent-ai-health.json
