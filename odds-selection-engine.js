@@ -5,8 +5,8 @@
  * Les cotes ne créent jamais une probabilité : elles servent à mesurer le prix
  * proposé. Les probabilités restent celles du modèle BET AGENT AI.
  */
-const MIN_COLLECTED_ODDS = 1.25;
-const MIN_PRIMARY_ODDS = 1.40;
+const MIN_COLLECTED_ODDS = 1.20;
+const MIN_PRIMARY_ODDS = 1.20;
 
 function normalizeOddsRows(rows) {
   if (!Array.isArray(rows)) return [];
@@ -39,16 +39,10 @@ function applyOddsToCandidates(candidates, oddsRows) {
     }
     const best = matches.reduce((a, b) => b.odds > a.odds ? b : a);
     const probability = Number(candidate.probability);
-    // Retirer la marge du bookmaker uniquement si les issues du même marché
-    // et du même bookmaker sont toutes présentes dans le flux.
-    const sameBookMarket = rows.filter(row =>
-      row.market === best.market && row.bookmaker === best.bookmaker
-    );
-    const rawImpliedTotal = sameBookMarket.reduce((sum, row) => sum + (100 / row.odds), 0);
+    // Ne jamais retirer la marge sans preuve que toutes les issues du marché sont présentes.
+    // La probabilité implicite sert uniquement de référence de prix, jamais de probabilité du modèle.
     const implied = 100 / best.odds;
-    const fairImplied = sameBookMarket.length >= 2 && rawImpliedTotal > 0
-      ? implied / rawImpliedTotal * 100
-      : implied;
+    const fairImplied = implied;
     const edge = Number.isFinite(probability) ? probability - fairImplied : null;
     const expectedReturn = Number.isFinite(probability)
       ? (probability / 100) * best.odds * 100 - 100 : null;
@@ -61,7 +55,7 @@ function applyOddsToCandidates(candidates, oddsRows) {
       source: best.source,
       impliedProbability: Number(fairImplied.toFixed(1)),
       rawImpliedProbability: Number(implied.toFixed(1)),
-      marginRemoved: sameBookMarket.length >= 2,
+      marginRemoved: false,
       edgePercentagePoints: edge === null ? null : Number(edge.toFixed(1)),
       expectedReturnPercent: expectedReturn === null ? null : Number(expectedReturn.toFixed(1)),
       oddsStatus: best.odds >= MIN_PRIMARY_ODDS ? "eligible_price" : "comparison_only",
@@ -72,12 +66,12 @@ function applyOddsToCandidates(candidates, oddsRows) {
 }
 
 function chooseOddsAwareDecision(candidates, options = {}) {
-  const minimumProbability = Number(options.minimumProbability || 65);
+  const minimumProbability = Number.isFinite(Number(options.minimumProbability)) ? Number(options.minimumProbability) : 0;
   const enriched = applyOddsToCandidates(candidates, options.odds || []);
   const eligible = enriched.filter(candidate =>
     candidate.primaryEligible !== false &&
     Number(candidate.probability) >= minimumProbability &&
-    Number(candidate.probability) <= Number(options.maximumProbability || 90) &&
+    Number(candidate.probability) <= 100 &&
     Number(candidate.odds) >= MIN_PRIMARY_ODDS &&
     Number(candidate.edgePercentagePoints) > 0 &&
     Number(candidate.expectedReturnPercent) > 0
