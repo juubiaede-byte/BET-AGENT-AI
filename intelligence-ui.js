@@ -1,7 +1,7 @@
 (function(){
 const API=(window.BET_AGENT_API_URL||"").replace(/\/+$/, "");
 const $=id=>document.getElementById(id);
-async function get(path){const r=await fetch(API+path);const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"HTTP "+r.status);return d;}
+async function get(path){if(!API)throw Error("Adresse du serveur Cloudflare non configurée dans Paramètres.");const r=await fetch(API+path);const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"HTTP "+r.status);return d;}
 function add(root,tag,value,cls){const e=document.createElement(tag);e.textContent=value==null?"—":String(value);if(cls)e.className=cls;root.appendChild(e);return e;}
 function card(root,title){const c=document.createElement("div");c.className="card";add(c,"h3",title,"green");root.appendChild(c);return c;}
 function date(v){return v?new Date(v).toLocaleString("fr-FR"):"date inconnue";}
