@@ -212,8 +212,8 @@ function buildOutcomeBasinAtlas({ expectedGoals, radiusPercent = 35, gridSteps =
   }
 
   let basinVerdict = "BASSIN FRAGILE";
-  if (basinShare[centerOutcome] >= 85 && nearestBoundary && nearestBoundary.distancePercent >= 20) {
-    basinVerdict = "BASSIN ÉTENDU";
+  if (basinShare[centerOutcome] >= 85 && (!nearestBoundary || nearestBoundary.distancePercent >= 20)) {
+    basinVerdict = nearestBoundary ? "BASSIN ÉTENDU" : "BASSIN ÉTENDU DANS LA ZONE TESTÉE";
   } else if (basinShare[centerOutcome] >= 65) {
     basinVerdict = "BASSIN INTERMÉDIAIRE";
   } else if (basinShare[centerOutcome] >= 50) {
@@ -240,7 +240,7 @@ function buildOutcomeBasinAtlas({ expectedGoals, radiusPercent = 35, gridSteps =
         away: round(center.probabilities.away * 100, 1)
       },
       leaderMarginPp: round(marginPp, 1),
-      capturedScoreMass: round(center.probabilities.home * 0 + evaluate(homeBase, awayBase).capturedMass, 5)
+      capturedScoreMass: round(evaluate(homeBase, awayBase).capturedMass, 5)
     },
     mapRows,
     mapLegend: { H: "Victoire domicile", N: "Match nul", A: "Victoire extérieur", C: "Paramètres initiaux" },
