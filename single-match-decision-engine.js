@@ -1,5 +1,7 @@
 "use strict";
 
+const { chooseOddsAwareDecision } = require("./odds-selection-engine");
+
 /*
  * BET AGENT AI — catalogue central des marchés calculables.
  * Les marchés non couverts par des données fiables sont déclarés indisponibles.
@@ -301,10 +303,18 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     // Exclure strictement les marchés 0,5 de la sélection principale.
     candidate.primaryEligible !== false
   );
-  const best = eligibleCandidates[0] || null;
-  const oddsStatus = bookmakerOdds ? "odds_provided_but_not_matched" : "not_provided";
+  const oddsAware = chooseOddsAwareDecision(candidates, {
+    odds: Array.isArray(bookmakerOdds) ? bookmakerOdds : [],
+    minimumProbability
+  });
+  const oddsAvailable = Array.isArray(bookmakerOdds) && bookmakerOdds.length > 0;
+  const best = oddsAvailable
+    ? oddsAware.recommendation
+    : (eligibleCandidates[0] || null);
+  const oddsStatus = oddsAvailable ? "matched_and_compared" : "not_provided";
   const eligible = sampleAdequate && Boolean(best);
-  const recommendation = eligible ? {
+  const oddsEligible = oddsAvailable ? Boolean(best) : eligible;
+  const recommendation = oddsEligible ? {
     market: best.market,
     selection: best.selection,
     line: best.line,
@@ -331,7 +341,7 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     candidates,
     unavailableMarkets,
     decision: {
-      status: eligible ? "recommended" : "no_reliable_pick",
+      status: oddsEligible ? "recommended" : "no_reliable_pick",
       recommendation,
       strongestScenario: best ? {
         market: best.market, selection: best.selection, line: best.line,
@@ -343,8 +353,9 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
       confidence: eligible && venueConfirmed ? "limitée à modérée" : "faible",
       selectionMethod: "Marchés comparés par probabilité estimée, avec seuil de confiance, échantillon minimal et exclusion des lignes 0,5 ; aucune value bet sans cote bookmaker correspondante.",
       oddsStatus,
-      limitations,
-      rule: "Une seule sélection principale au maximum. Les marchés 0,5 ne sont jamais sélectionnés. Si aucune sélection entre 65 et 90% ne satisfait les preuves minimales, aucune sélection validée."
+      oddsCoverage: oddsAvailable ? oddsAware.oddsCoverage : { received: 0, matched: 0, collectedFrom: 1.25, primaryMinimum: 1.40 },
+      limitations: oddsAvailable ? limitations.filter(item => !item.includes("ne sont pas intégrées")) : limitations,
+      rule: "Collecte des cotes dès 1,25 ; sélection principale uniquement à partir de 1,40, avec probabilité minimale, avantage estimé positif et correspondance exacte du marché. Une seule sélection principale au maximum."
     }
   };
 }
