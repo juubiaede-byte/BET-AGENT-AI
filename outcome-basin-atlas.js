@@ -183,6 +183,13 @@ function buildOutcomeBasinAtlas({ expectedGoals, radiusPercent = 35, gridSteps =
   const sortedProbabilities = Object.entries(center.probabilities).sort((a, b) => b[1] - a[1]);
   const marginPp = 100 * (sortedProbabilities[0][1] - sortedProbabilities[1][1]);
   const transitionDensity = totalEdges ? 100 * transitionEdges / totalEdges : 0;
+  const mapRows = matrix.slice().reverse().map((row, displayRowIndex) => {
+    const originalRow = steps - 1 - displayRowIndex;
+    return row.map((cell, columnIndex) => {
+      if (originalRow === centerIndex && columnIndex === centerIndex) return "C";
+      return cell.outcome === "home" ? "H" : cell.outcome === "draw" ? "N" : "A";
+    }).join("");
+  });
   const warnings = [
     "La surface est une carte géométrique de scénarios, pas une distribution de probabilité des futurs paramètres.",
     "Les chocs appliqués aux buts attendus sont des hypothèses de stress ; ils ne sont pas appris sur un historique.",
@@ -227,6 +234,8 @@ function buildOutcomeBasinAtlas({ expectedGoals, radiusPercent = 35, gridSteps =
       leaderMarginPp: round(marginPp, 1),
       capturedScoreMass: round(center.probabilities.home * 0 + evaluate(homeBase, awayBase).capturedMass, 5)
     },
+    mapRows,
+    mapLegend: { H: "Victoire domicile", N: "Match nul", A: "Victoire extérieur", C: "Paramètres initiaux" },
     basin: {
       homeSharePercent: basinShare.home,
       drawSharePercent: basinShare.draw,
