@@ -63,7 +63,7 @@ const result = normalizeProviderMatches([
 
 assert.equal(result.count, 2);
 assert.equal(result.matchedAcrossProviders, 1);
-const matched = result.matches.find(match => match.providerCount === 2);
+const matched = result.matches.find(match => match.providerCount === 5);
 assert.ok(matched);
 assert.deepEqual(matched.providers.sort(), ["BSD", "GOAL API", "Highlightly", "PitchAPI", "Skorbot"]);
 assert.equal(matched.matchQuality, "strong_multi_provider_match");
