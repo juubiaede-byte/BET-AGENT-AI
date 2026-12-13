@@ -194,7 +194,7 @@ async function initSupervisor() {
     add(status, "p", "État du superviseur indisponible : " + error.message, "error");
   }
   await loadSupervisorReports(output);
-  window.setInterval(() => loadSupervisorReports(output), 60000);
+  window.setInterval(() => { if (window.BET_AGENT_AUTHENTICATED) loadSupervisorReports(output); }, 60000);
 }
 
 function refresh(){overview();sources();list("/api/intelligence/predictions","intelligence-predictions","predictions");list("/api/intelligence/coupons","intelligence-coupons","coupons");list("/api/intelligence/polls","intelligence-polls","polls");performance();webStatus();}
