@@ -7,7 +7,7 @@ test("collecte les cotes à partir de 1.25 mais ne sélectionne jamais sous 1.40
   const rows = normalizeOddsRows([
     { market: "1X2", selection: "1", odds: 2.8, bookmaker: "Book A" },
     { market: "TOTAL_GOALS", selection: "OVER_4.5", odds: 1.6 },
-    { market: "CORNERS_TOTAL", selection: "OVER_4.5", odds: 1.2 }
+    { market: "CORNERS_TOTAL", selection: "OVER_4.5", odds: 1.25 }
   ]);
   assert.equal(rows.length, 2);
 });
