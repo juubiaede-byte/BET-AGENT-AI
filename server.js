@@ -2268,7 +2268,7 @@ async function saveFixtureAnalysis(fixture,forms){
   const analysis=analyzeMatch(
     {id:fixture.homeTeam?.id,name:homeName,homeForm:forms.home.form},
     {id:fixture.awayTeam?.id,name:awayName,awayForm:forms.away.form},
-    {homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue,contextualData,bookmakerOdds:rundownOdds.odds}
+    {homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue,contextualData,bookmakerOdds:rundownOdds.odds,requireBookmakerOdds:true}
   );
   analysis.bookmakerOdds={status:rundownOdds.status,source:"TheRundown",sportId:rundownOdds.sportId||null,eventId:rundownOdds.eventId||null,collectedAt:rundownOdds.collectedAt||null,cached:Boolean(rundownOdds.cached),quoteCount:safeArray(rundownOdds.odds).length,reason:rundownOdds.reason||null,limitations:safeArray(rundownOdds.limitations)};
   analysis.externalEvidence=externalEvidence;
