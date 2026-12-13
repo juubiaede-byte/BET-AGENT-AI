@@ -255,7 +255,8 @@ a{overflow-wrap:anywhere}
 <p class="notice">Les pronostics sont générés automatiquement lors d'une analyse de match programmé. Les analyses manuelles ne sont pas enregistrées.</p>
 <div class="card">
 <h3>Décision principale par match</h3>
-<p class="notice">Le nouveau moteur affiche au maximum une sélection principale par rencontre. Si les preuves sont insuffisantes, il affiche explicitement qu'aucun pronostic fiable n'est retenu. Les anciens enregistrements restent conservés dans l'historique ci-dessous.</p>
+<p class="notice">Une seule issue principale est affichée par rencontre. Si le niveau de preuve est insuffisant, l'application montre l'issue 1X2 la plus probable sans la présenter comme un pronostic validé. Les anciens enregistrements restent dans l'historique détaillé.</p>
+<button class="secondary" onclick="loadPrimaryDecisions()">Actualiser les décisions</button>
 <div id="primary-decisions-list" class="notice">Chargement des décisions principales...</div>
 </div>
 <details class="card">
