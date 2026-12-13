@@ -193,7 +193,7 @@ cleanupRunning = false;
 }
 }
 
-setInterval(scheduledCleanup, 10 * 60 * 1000);
+// Cloudflare Workers are event-driven: cleanup runs on demand in protected API routes.
 
 // =====================================
 // QUOTAS PERSISTANTS
