@@ -1,4 +1,4 @@
-name = "bet-agent-ai-api"
+name = "bet-agent-ai"
 main = "worker.js"
 compatibility_date = "2026-12-13"
 compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
