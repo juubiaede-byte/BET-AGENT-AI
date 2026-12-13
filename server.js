@@ -1018,13 +1018,16 @@ item.link &&
 );
 }
 
-async function googleNewsSearch(query) {
+async function googleNewsSearch(query, quotaState = null) {
 const cacheKey = `GOOGLE_NEWS_RSS:${query}`;
 const cached = await getCache(cacheKey);
 
 if (cached !== null) return { ...cached, fromCache: true };
-// Le quota interne compte uniquement les appels réseau, pas les lectures du cache.
-checkResearchLimit();
+// Une recherche approfondie ne consomme qu'une unité si au moins une requête sort du cache.
+if (!quotaState || !quotaState.counted) {
+  checkResearchLimit();
+  if (quotaState) quotaState.counted = true;
+}
 
 const params = new URLSearchParams({
 q: query,
@@ -1164,11 +1167,12 @@ checkResearchLimit();
 const plan = buildResearchPlan(home, away);  
 const searches = [];  
 const searchErrors = [];  
+const researchQuotaState = { counted: false };  
 let articles = [];  
 
 for (const item of plan) {  
   try {  
-    const result = await googleNewsSearch(item.query);  
+    const result = await googleNewsSearch(item.query, researchQuotaState);  
 
     searches.push({  
       category: item.category,  
