@@ -2271,10 +2271,11 @@ async function saveFixtureAnalysis(fixture,forms){
   const fixtureKey="football-data:"+String(fixture.id);
   const existing=await dbRequest(`match_analyses?fixture_id=eq.${encodeURIComponent(fixtureKey)}&expires_at=gt.${encodeURIComponent(now.toISOString())}&select=id&limit=1`);
   if(existing.length)return {fixtureId:fixtureKey,status:"already_analyzed",home:homeName,away:awayName};
-  const [contextualData,externalEvidence,matchStatistics]=await Promise.all([
+  const [contextualData,externalEvidence,matchStatistics,providerHubEvidence]=await Promise.all([
     getFixtureContext(fixture,forms),
     getExternalEvidence(fixture),
-    getMatchStatisticsEvidence(fixture)
+    getMatchStatisticsEvidence(fixture),
+    getProviderHubEvidence(fixture)
   ]);
   const analysis=analyzeMatch(
     {id:fixture.homeTeam?.id,name:homeName,homeForm:forms.home.form},
@@ -2283,6 +2284,7 @@ async function saveFixtureAnalysis(fixture,forms){
   );
   analysis.externalEvidence=externalEvidence;
   analysis.matchStatistics=matchStatistics;
+  analysis.providerHubEvidence=providerHubEvidence;
   analysis.newsEvidence=contextualData.newsResearch.evidence;
   analysis.newsResearch={status:contextualData.newsResearch.status,searches:contextualData.newsResearch.searches,errors:contextualData.newsResearch.errors};
   analysis.dataQuality={
@@ -2298,6 +2300,8 @@ async function saveFixtureAnalysis(fixture,forms){
     externalSourceCount:externalEvidence.independentSourceCount||0,
     externalConsensusCount:safeArray(externalEvidence.consensus).length,
     publicPollCount:safeArray(externalEvidence.polls).length,
+    providerHub:providerHubEvidence.status,
+    providerHubSourceCount:providerHubEvidence.providerCount||0,
     matchStatistics:matchStatistics.status,
     matchStatisticsAvailableMetrics:matchStatistics.availableMetrics||0,
     matchStatisticsSource:"open-matchday",
