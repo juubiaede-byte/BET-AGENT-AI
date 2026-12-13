@@ -132,7 +132,7 @@ app.post("/api/auth/login", async (req, res) => {
 
 app.use(async (req, res, next) => {
   if (!req.path.startsWith("/api/") || req.method === "OPTIONS") return next();
-  if (req.path === "/api/auth/status" || req.path === "/api/auth/login") return next();
+  if (req.path === "/api/auth/status" || req.path === "/api/auth/login" || req.path === "/api/intelligence/agent/status" || (req.method === "POST" && req.path === "/api/intelligence/agent/run")) return next();
   // Le job CRON garde son authentification Bearer CRON_SECRET existante.
   if (req.path === "/api/jobs/daily-report") return next();
   if (!APP_ACCESS_PASSWORD || APP_SESSION_SECRET.length < 32) {
