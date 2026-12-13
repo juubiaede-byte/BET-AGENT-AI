@@ -2619,10 +2619,10 @@ endpoints: [
 "/api/predictions/performance",
 "/api/predictions/settle",
 "/api/reports",
-",
+"/api/usage",
 "/api/laboratory/evaluation",
 "/api/laboratory/data-quality",
-"/api/laboratory/model-disagreement"/api/usage"
+"/api/laboratory/model-disagreement"
 ]
 });
 });
