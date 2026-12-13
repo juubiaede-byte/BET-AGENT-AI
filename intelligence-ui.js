@@ -198,5 +198,5 @@ async function initSupervisor() {
 }
 
 function refresh(){overview();sources();list("/api/intelligence/predictions","intelligence-predictions","predictions");list("/api/intelligence/coupons","intelligence-coupons","coupons");list("/api/intelligence/polls","intelligence-polls","polls");performance();webStatus();}
-document.addEventListener("DOMContentLoaded",()=>{$("intelligence-refresh").addEventListener("click",refresh);$("intelligence-compare").addEventListener("click",compare);const webRefresh=$("intelligence-web-refresh");if(webRefresh)webRefresh.addEventListener("click",webStatus);refresh();initAgent();initSupervisor();});
+document.addEventListener("DOMContentLoaded",()=>{$("intelligence-refresh").addEventListener("click",refresh);$("intelligence-compare").addEventListener("click",compare);const webRefresh=$("intelligence-web-refresh");if(webRefresh)webRefresh.addEventListener("click",webStatus);const initialize=()=>{if(!window.BET_AGENT_AUTHENTICATED)return;refresh();initAgent();initSupervisor();};window.addEventListener("bet-agent-unlocked",initialize);if(window.BET_AGENT_AUTHENTICATED)initialize();});
 })();
