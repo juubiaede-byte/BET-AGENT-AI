@@ -6,6 +6,7 @@ on:
     paths:
       - "server.js"
       - "single-match-decision-engine.js"
+      - "match-context-engine.js"
       - "ai-supervisor.js"
       - "worker.js"
       - "wrangler.toml"
@@ -28,7 +29,7 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Validate Worker syntax
-        run: node --check server.js && node --check single-match-decision-engine.js && node --check ai-supervisor.js && node --check worker.js && node --check intelligence.js && node --check intelligence-agent.js
+        run: node --check server.js && node --check match-context-engine.js && node --check single-match-decision-engine.js && node --check ai-supervisor.js && node --check worker.js && node --check intelligence.js && node --check intelligence-agent.js
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
         with:
