@@ -604,6 +604,26 @@ body.locked header,body.locked main,body.locked nav{
 </div>
 
 <div class="card">
+<div class="card" id="storage-management">
+<h3>Surveillance du stockage Supabase</h3>
+<p class="notice">Taille réelle de la base. Le pourcentage utilise une capacité de référence modifiable, pas une lecture automatique de la limite contractuelle de ton offre.</p>
+<label for="storage-limit-mb">Capacité de référence (Mo)</label>
+<input id="storage-limit-mb" type="number" min="1" max="1000000" value="500" style="width:100%">
+<button class="secondary" onclick="loadStorage()">Actualiser le stockage</button>
+<div id="storage-status" class="notice">Chargement...</div><div id="storage-meter"></div>
+<hr><h4>1. Nettoyage des données techniques</h4>
+<p class="notice">Jusqu'à 50 % des plus anciennes entrées du cache, des journaux de requêtes et des rapports. Ne touche jamais aux analyses ni aux pronostics.</p>
+<button class="secondary" onclick="previewStorageCleanup('technical')">Prévisualiser le nettoyage technique</button>
+<div id="storage-technical-preview" class="notice">Aucun aperçu demandé.</div>
+<button class="danger" id="storage-technical-clean" style="display:none" onclick="executeStorageCleanup('technical')">Confirmer la suppression technique</button>
+<hr><h4>2. Anciennes analyses et pronostics</h4>
+<p class="notice">Action séparée : jusqu'à 50 % des plus anciens enregistrements de <code>match_analyses</code> et <code>predictions</code>. Suppression irréversible, jamais déclenchée par le nettoyage technique.</p>
+<button class="secondary" onclick="previewStorageCleanup('archives')">Prévisualiser les anciennes analyses</button>
+<div id="storage-archives-preview" class="notice">Aucun aperçu demandé.</div>
+<button class="danger" id="storage-archives-clean" style="display:none" onclick="executeStorageCleanup('archives')">Confirmer la suppression des anciennes analyses</button>
+<p class="small">Aucune suppression automatique. Aperçu et confirmation obligatoires.</p>
+</div>
+
 <h3>Quotas API</h3>
 <button class="secondary" onclick="loadUsage()">Actualiser les quotas</button>
 <div id="usage-details" class="notice">Chargement...</div>
@@ -2763,6 +2783,48 @@ async function settlePredictions() {
 // ======================================
 // QUOTAS
 // ======================================
+
+const storagePreviews={technical:null,archives:null};
+function formatStorageBytes(value){
+ const b=Number(value||0);
+ if(b<1024)return b+" octets";
+ if(b<1048576)return (b/1024).toFixed(1)+" Ko";
+ if(b<1073741824)return (b/1048576).toFixed(2)+" Mo";
+ return (b/1073741824).toFixed(2)+" Go";
+}
+async function loadStorage(){
+ const status=document.getElementById("storage-status"),meter=document.getElementById("storage-meter"),input=document.getElementById("storage-limit-mb");
+ const saved=Number(localStorage.getItem("BET_AGENT_STORAGE_LIMIT_MB"));if(saved>0)input.value=String(saved);
+ try{
+  const data=await api("/api/storage"),used=Number(data.database_size_bytes||0),mb=Math.max(1,Number(input.value)||500),limit=mb*1048576,pct=used/limit*100;
+  localStorage.setItem("BET_AGENT_STORAGE_LIMIT_MB",String(mb));
+  status.textContent="Base : "+formatStorageBytes(used)+" • Référence : "+mb+" Mo • "+pct.toFixed(1)+" %";
+  status.className="notice "+(pct>=90?"error":pct>=80?"warning":"success");
+  meter.replaceChildren();const progress=document.createElement("progress");progress.max=100;progress.value=Math.min(100,pct);progress.style.width="100%";meter.appendChild(progress);
+  const p=document.createElement("p");p.className="small";p.textContent="Tables suivies : "+formatStorageBytes(data.tracked_tables_bytes||0)+". La taille totale inclut aussi les index et autres objets PostgreSQL.";meter.appendChild(p);
+  if(pct>=80){const a=document.createElement("p");a.className="notice warning";a.textContent=pct>=100?"La base dépasse la capacité de référence. Vérifie la limite réelle de ton offre Supabase.":"Alerte : la base approche de la capacité de référence.";meter.appendChild(a);}
+  const t=document.createElement("p");t.className="small";t.textContent=(data.tables||[]).map(x=>x.table+" : "+formatStorageBytes(x.bytes)).join(" • ");meter.appendChild(t);
+ }catch(e){status.textContent="Mesure indisponible : "+e.message+". La migration SQL doit être appliquée dans Supabase.";status.className="notice error";}
+}
+async function previewStorageCleanup(scope){
+ const out=document.getElementById("storage-"+scope+"-preview"),btn=document.getElementById("storage-"+scope+"-clean");out.textContent="Calcul de l'aperçu...";btn.style.display="none";storagePreviews[scope]=null;
+ try{
+  const data=await api("/api/storage/preview",{method:"POST",body:JSON.stringify({scope})});storagePreviews[scope]=data;out.replaceChildren();
+  const intro=document.createElement("p");intro.textContent="Jusqu'à 50 % des entrées les plus anciennes :";out.appendChild(intro);
+  (data.tables||[]).forEach(x=>{const p=document.createElement("p");p.textContent=x.table+" : "+x.total+" présentes • "+x.to_delete+" à supprimer";out.appendChild(p);});
+  const has=(data.tables||[]).some(x=>Number(x.to_delete)>0);btn.style.display=has?"inline-block":"none";
+  if(!has){const p=document.createElement("p");p.textContent="Aucune donnée à supprimer.";out.appendChild(p);}
+ }catch(e){out.textContent="Aperçu impossible : "+e.message;}
+}
+async function executeStorageCleanup(scope){
+ if(!storagePreviews[scope]){alert("Demande d'abord un aperçu.");return;}
+ const label=scope==="technical"?"les données techniques":"les anciennes analyses et pronostics";
+ if(!confirm("Confirmer la suppression des 50 % les plus anciens de "+label+" ? Cette action est irréversible."))return;
+ const out=document.getElementById("storage-"+scope+"-preview"),btn=document.getElementById("storage-"+scope+"-clean");btn.disabled=true;out.textContent="Nettoyage en cours...";
+ try{
+  const r=await api("/api/storage/clean",{method:"POST",body:JSON.stringify({scope,confirmation:"SUPPRIMER 50%"})});storagePreviews[scope]=null;out.textContent="Nettoyage terminé : "+(r.tables||[]).map(x=>x.table+" : "+x.deleted+" supprimées").join(" • ");btn.style.display="none";await loadStorage();
+ }catch(e){out.textContent="Nettoyage non effectué : "+e.message;}finally{btn.disabled=false;}
+}
 
 async function loadUsage() {
   try {
