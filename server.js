@@ -13,6 +13,7 @@ const { runMonteCarlo } = require("./monte-carlo-engine");
 const { buildDiscoveryResearch } = require("./discovery-research-engine");
 const { buildResearchPriority } = require("./research-priority-engine");
 const { buildDecisionModel } = require("./single-match-decision-engine");
+const { buildContextualAdjustment } = require("./match-context-engine");
 
 const app = express();
 app.use(cors());
@@ -1325,15 +1326,20 @@ const awayDefense = average(
 awayAwayForm.map(match => match.ga)
 );
 
-const expectedHome = Math.max(
-0.15,
-Math.min(4.5, (homeAttack + awayDefense) / 2)
-);
-
-const expectedAway = Math.max(
-0.15,
-Math.min(4.5, (awayAttack + homeDefense) / 2)
-);
+const baseExpectedGoals = {
+  home: Math.max(0.15, Math.min(4.5, (homeAttack + awayDefense) / 2)),
+  away: Math.max(0.15, Math.min(4.5, (awayAttack + homeDefense) / 2))
+};
+const contextualAnalysis = buildContextualAdjustment({
+  expectedGoals: baseExpectedGoals,
+  standings: context.contextualData && context.contextualData.standings,
+  headToHead: context.contextualData && context.contextualData.headToHead,
+  rest: context.contextualData && context.contextualData.rest,
+  homeTeamId: home.id,
+  awayTeamId: away.id
+});
+const expectedHome = contextualAnalysis.adjustedExpectedGoals.home;
+const expectedAway = contextualAnalysis.adjustedExpectedGoals.away;
 
 let homeWin = 0;
 let draw = 0;
@@ -1412,7 +1418,9 @@ const researchPriority = buildResearchPriority({
 });
 
 return {
-method: "Distribution de Poisson complète avec décision principale prudente",
+method: "Poisson + ajustements contextuels prudents (classement, confrontations directes, repos)",
+
+contextualAnalysis,
 
 decision: decisionModel.decision,
 
@@ -1893,17 +1901,71 @@ res.status(error.status || 400).json({
 // =====================================
 // ANALYSE AUTOMATIQUE PAR LOTS
 
-async function getRecentTeamForm(teamId, venue) {
+async function getRecentTeamForm(teamId, venue, kickoff) {
   if (!teamId) throw httpError("Identifiant d'équipe indisponible.",422);
   const result=await footballDataFetch(`teams/${encodeURIComponent(teamId)}/matches?status=FINISHED&limit=100`,6*60*60*1000);
   const matches=safeArray(result.data.matches).filter(m=>{
     const x=m.score?.fullTime;
-    return m.status==="FINISHED"&&Number.isInteger(x?.home)&&Number.isInteger(x?.away);
+    return m.status==="FINISHED"&&Number.isInteger(x?.home)&&Number.isInteger(x?.away)&&m.utcDate;
   }).sort((a,b)=>new Date(b.utcDate)-new Date(a.utcDate));
   const exact=matches.filter(m=>venue==="HOME"?Number(m.homeTeam?.id)===Number(teamId):Number(m.awayTeam?.id)===Number(teamId));
   const selected=(exact.length>=3?exact:matches).slice(0,5);
   if(selected.length<3)throw httpError("Historique insuffisant : moins de 3 résultats terminés disponibles.",422);
-  return {form:selected.map(m=>{const isHome=Number(m.homeTeam?.id)===Number(teamId);return {gf:isHome?m.score.fullTime.home:m.score.fullTime.away,ga:isHome?m.score.fullTime.away:m.score.fullTime.home};}),exactVenue:exact.length>=3,matchesUsed:selected.length,cache:result.fromCache};
+  const kickoffMs=new Date(kickoff||Date.now()).getTime();
+  const lastMatchMs=matches.length?new Date(matches[0].utcDate).getTime():NaN;
+  const restDays=Number.isFinite(lastMatchMs)?Math.max(0,Number(((kickoffMs-lastMatchMs)/86400000).toFixed(1))):null;
+  const daysAgo=days=>matches.filter(m=>kickoffMs-new Date(m.utcDate).getTime()<=days*86400000&&kickoffMs>=new Date(m.utcDate).getTime()).length;
+  return {
+    form:selected.map(m=>{const isHome=Number(m.homeTeam?.id)===Number(teamId);return {gf:isHome?m.score.fullTime.home:m.score.fullTime.away,ga:isHome?m.score.fullTime.away:m.score.fullTime.home};}),
+    exactVenue:exact.length>=3,matchesUsed:selected.length,cache:result.fromCache,
+    restDays,recentMatches7d:daysAgo(7),recentMatches14d:daysAgo(14),
+    lastPlayedAt:matches[0]?.utcDate||null
+  };
+}
+async function getFixtureContext(fixture, forms) {
+  const competitionId=fixture.competition?.id;
+  const matchId=fixture.id;
+  const rest={homeDays:forms.home.restDays,awayDays:forms.away.restDays};
+  const output={
+    standings:{home:null,away:null,status:"unavailable"},
+    headToHead:{matches:[],status:"unavailable",sample:0},
+    rest:{
+      ...rest,
+      homeMatches7d:forms.home.recentMatches7d,
+      awayMatches7d:forms.away.recentMatches7d,
+      homeMatches14d:forms.home.recentMatches14d,
+      awayMatches14d:forms.away.recentMatches14d
+    }
+  };
+  const tasks=[];
+  if(competitionId!==undefined&&competitionId!==null){
+    tasks.push(footballDataFetch(`competitions/${encodeURIComponent(competitionId)}/standings`,6*60*60*1000)
+      .then(result=>{
+        const tables=safeArray(result.data.standings);
+        const total=tables.find(item=>String(item.type||"").toUpperCase()==="TOTAL")||tables[0];
+        const rows=safeArray(total&&total.table);
+        const findTeam=id=>rows.find(row=>Number(row.team?.id)===Number(id))||null;
+        output.standings={
+          home:findTeam(fixture.homeTeam?.id),
+          away:findTeam(fixture.awayTeam?.id),
+          status:findTeam(fixture.homeTeam?.id)&&findTeam(fixture.awayTeam?.id)?"available":"partial",
+          competition:result.data.competition?.name||fixture.competition?.name||null,
+          updatedAt:result.data.season?.currentMatchday?null:null,
+          cache:result.fromCache
+        };
+      }).catch(error=>{output.standings.status="unavailable";output.standings.reason=String(error.message||error).slice(0,180);})
+    );
+  }
+  if(matchId!==undefined&&matchId!==null){
+    tasks.push(footballDataFetch(`matches/${encodeURIComponent(matchId)}/head2head?limit=10`,12*60*60*1000)
+      .then(result=>{
+        const matches=safeArray(result.data.matches).filter(match=>match.status==="FINISHED");
+        output.headToHead={matches,status:matches.length?"available":"empty",sample:matches.length,cache:result.fromCache};
+      }).catch(error=>{output.headToHead.status="unavailable";output.headToHead.reason=String(error.message||error).slice(0,180);})
+    );
+  }
+  await Promise.all(tasks);
+  return output;
 }
 async function saveFixtureAnalysis(fixture,forms){
   const homeName=validateTeamName(fixture.homeTeam?.name,"Nom équipe domicile"),awayName=validateTeamName(fixture.awayTeam?.name,"Nom équipe extérieure");
@@ -1912,8 +1974,23 @@ async function saveFixtureAnalysis(fixture,forms){
   const fixtureKey="football-data:"+String(fixture.id);
   const existing=await dbRequest(`match_analyses?fixture_id=eq.${encodeURIComponent(fixtureKey)}&expires_at=gt.${encodeURIComponent(now.toISOString())}&select=id&limit=1`);
   if(existing.length)return {fixtureId:fixtureKey,status:"already_analyzed",home:homeName,away:awayName};
-  const analysis=analyzeMatch({name:homeName,homeForm:forms.home.form},{name:awayName,awayForm:forms.away.form},{homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue});
-  analysis.dataQuality={provider:"Football-Data.org",homeVenueHistory:forms.home.exactVenue?"Domicile confirmé":"Forme générale faute de 3 matchs à domicile",awayVenueHistory:forms.away.exactVenue?"Extérieur confirmé":"Forme générale faute de 3 matchs à l'extérieur",homeMatches:forms.home.matchesUsed,awayMatches:forms.away.matchesUsed,warning:"Estimation Poisson sur les résultats terminés disponibles ; absences, compositions et cotes non intégrées automatiquement."};
+  const contextualData=await getFixtureContext(fixture,forms);
+  const analysis=analyzeMatch(
+    {id:fixture.homeTeam?.id,name:homeName,homeForm:forms.home.form},
+    {id:fixture.awayTeam?.id,name:awayName,awayForm:forms.away.form},
+    {homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue,contextualData}
+  );
+  analysis.dataQuality={
+    provider:"Football-Data.org",
+    homeVenueHistory:forms.home.exactVenue?"Domicile confirmé":"Forme générale faute de 3 matchs à domicile",
+    awayVenueHistory:forms.away.exactVenue?"Extérieur confirmé":"Forme générale faute de 3 matchs à l'extérieur",
+    homeMatches:forms.home.matchesUsed,awayMatches:forms.away.matchesUsed,
+    standings:contextualData.standings.status,
+    headToHead:contextualData.headToHead.status,
+    restDays:{home:forms.home.restDays,away:forms.away.restDays},
+    scheduleDensity:{home7d:forms.home.recentMatches7d,away7d:forms.away.recentMatches7d,home14d:forms.home.recentMatches14d,away14d:forms.away.recentMatches14d},
+    warning:"Classement, confrontations directes et repos sont intégrés uniquement lorsque disponibles. Absences, compositions probables, tactiques, cotes et pronostics externes ne sont pas encore intégrés automatiquement."
+  };
   const created=new Date(),expires=new Date(created.getTime()+MAX_ANALYSIS_AGE);
   await dbRequest("match_analyses",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({fixture_id:fixtureKey,home_team:homeName,away_team:awayName,match_start:kickoff.toISOString(),analysis,created_at:created.toISOString(),expires_at:expires.toISOString()})});
   const predictions=await saveAutomaticPredictions({fixtureId:fixtureKey,home:homeName,away:awayName,kickoff:kickoff.toISOString(),analysis});
@@ -1942,7 +2019,7 @@ app.post("/api/analyze/batch",async(req,res)=>{
   for(const fixture of all.slice(offset,offset+batchSize)){
    try{
     if(!fixture?.id||!fixture.homeTeam?.id||!fixture.awayTeam?.id)throw httpError("Identifiants des équipes absents : analyse automatique impossible.",422);
-    const [home,away]=await Promise.all([getRecentTeamForm(fixture.homeTeam.id,"HOME"),getRecentTeamForm(fixture.awayTeam.id,"AWAY")]);
+    const [home,away]=await Promise.all([getRecentTeamForm(fixture.homeTeam.id,"HOME",fixture.utcDate),getRecentTeamForm(fixture.awayTeam.id,"AWAY",fixture.utcDate)]);
     results.push(await saveFixtureAnalysis(fixture,{home,away}));nextIndex++;
    }catch(error){
     if(error.status===429){rateLimited=true;break;}
