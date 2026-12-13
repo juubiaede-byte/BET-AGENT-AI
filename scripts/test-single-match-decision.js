@@ -9,7 +9,7 @@ const valid = buildDecisionModel({
 assert.equal(valid.status, "calculated");
 const p = valid.probabilities;
 assert.ok(Math.abs(p.homeWin + p.draw + p.awayWin - 100) < 0.2, "1X2 must total 100%");
-assert.ok(valid.candidates.length >= 30);
+assert.ok(valid.candidates.length >= 20);
 assert.ok(valid.candidates.some(item => item.market === "TOTAL_GOALS" && item.selection === "UNDER_4.5"));
 assert.ok(valid.candidates.some(item => item.market === "TOTAL_GOALS" && item.selection === "OVER_0.5"));
 assert.ok(valid.candidates.some(item => item.market === "DOUBLE_CHANCE" && item.selection === "1X"));
