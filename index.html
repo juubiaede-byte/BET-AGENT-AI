@@ -1481,6 +1481,33 @@ function displayAnalysis(data, container) {
     container.appendChild(discovery);
   }
 
+  if (analysis.researchPriority) {
+    const priority = document.createElement("div");
+    priority.className = "card";
+    addText(priority, "h3", "Priorité de recherche — pas un conseil de pari");
+    addText(priority, "p",
+      "Indice de priorité : " +
+      (analysis.researchPriority.priorityScore === null ? "non calculé" : analysis.researchPriority.priorityScore + "/100") +
+      " • " + analysis.researchPriority.priorityBand,
+      "notice");
+    (analysis.researchPriority.components || []).forEach(item =>
+      addText(priority, "p", item.name + " : " + item.score + "/100 — " + item.reason, "small"));
+    addText(priority, "p", analysis.researchPriority.purpose, "notice");
+    container.appendChild(priority);
+  }
+
+  if (analysis.modelDisagreement) {
+    const disagreement = document.createElement("div");
+    disagreement.className = "card";
+    addText(disagreement, "h3", "Désaccord entre les modèles");
+    addText(disagreement, "p",
+      "Modèles comparés : " + (analysis.modelDisagreement.models || []).length +
+      " • Désaccord : " + analysis.modelDisagreement.disagreement,
+      "notice");
+    addText(disagreement, "p", analysis.modelDisagreement.warning, "small");
+    container.appendChild(disagreement);
+  }
+
   const atlas = analysis.outcomeBasinAtlas;
   renderOutcomeBasinAtlas(atlas, document.getElementById("basin-atlas-output"));
   if (atlas) {
