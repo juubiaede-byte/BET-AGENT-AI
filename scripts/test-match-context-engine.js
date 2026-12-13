@@ -9,7 +9,7 @@ const now = Date.parse("2026-12-13T12:00:00Z");
 const matches = [
   { status:"FINISHED", utcDate:"2026-11-01T12:00:00Z", homeTeam:{id:1}, awayTeam:{id:2}, score:{fullTime:{home:2,away:0}} },
   { status:"FINISHED", utcDate:"2026-09-01T12:00:00Z", homeTeam:{id:2}, awayTeam:{id:1}, score:{fullTime:{home:1,away:1}} },
-  { status:"FINISHED", utcDate:"2026-05-01T12:00:00Z", homeTeam:{id:1}, awayTeam:{id:2}, score:{fullTime:{home:0,away:1}} }
+  { status:"FINISHED", utcDate:"2026-05-01T12:00:00Z", homeTeam:{id:1}, awayTeam:{id:2}, score:{fullTime:{home:2,away:1}} }
 ];
 const h2h = h2hSignal(matches, 1, 2, now);
 assert.equal(h2h.used, true);
