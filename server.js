@@ -18,6 +18,7 @@ const { buildResearchPriority } = require("./research-priority-engine");
 const { buildDecisionModel } = require("./single-match-decision-engine");
 const { buildContextualAdjustment } = require("./match-context-engine");
 const { buildExternalEvidence, eventMatchesFixture } = require("./external-evidence-engine");
+const { applyPublicVoteWeight } = require("./public-vote-weight-engine");
 const { buildMatchNewsEvidence } = require("./match-news-evidence-engine");
 const { LEAGUE_FOLDERS, seasonCode, buildMatchStatisticsEvidence } = require("./match-statistics-evidence-engine");
 
@@ -2267,6 +2268,7 @@ async function saveFixtureAnalysis(fixture,forms){
     {homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue,contextualData}
   );
   analysis.externalEvidence=externalEvidence;
+  analysis.publicVoteSummary=applyPublicVoteWeight(analysis,externalEvidence,homeName,awayName);
   analysis.matchStatistics=matchStatistics;
   analysis.providerHubEvidence=providerHubEvidence;
   analysis.newsEvidence=contextualData.newsResearch.evidence;
