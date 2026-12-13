@@ -147,7 +147,7 @@ Date.now() - PREDICTION_RETENTION_MS
 
 await Promise.all([
 dbRequest(
-match_analyses?expires_at=lt.${encodeURIComponent(now)},
+`match_analyses?expires_at=lt.${encodeURIComponent(now)}`,
 { method: "DELETE" }
 ),
 
