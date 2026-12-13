@@ -2497,10 +2497,7 @@ error: error.message
 // COMPTEUR ET ETAT DU SERVEUR
 // =====================================
 
-app.get("/api/usage",
-"/api/laboratory/evaluation",
-"/api/laboratory/data-quality",
-"/api/laboratory/model-disagreement", async (req, res) => {
+app.get("/api/usage", async (req, res) => {
 try {
 await scheduledCleanup();
 
@@ -2585,7 +2582,10 @@ endpoints: [
 "/api/predictions/performance",
 "/api/predictions/settle",
 "/api/reports",
-"/api/usage"
+",
+"/api/laboratory/evaluation",
+"/api/laboratory/data-quality",
+"/api/laboratory/model-disagreement"/api/usage"
 ]
 });
 });
