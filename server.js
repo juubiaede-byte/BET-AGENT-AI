@@ -1,9 +1,11 @@
 const express = require("express");
 const cors = require("cors");
+const registerIntelligence = require("./intelligence");
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "100kb" }));
+registerIntelligence(app);
 
 const PORT = process.env.PORT || 3000;
 
@@ -55,7 +57,7 @@ const name = String(value || "").trim();
 
 if (!name || name.length > 100) {
 throw httpError(
-${fieldName} doit contenir entre 1 et 100 caractères.,
+`${fieldName} doit contenir entre 1 et 100 caractères.`,
 400
 );
 }
@@ -96,7 +98,7 @@ return Number.isFinite(number) ? number : null;
 function dbHeaders(extra = {}) {
 return {
 apikey: SUPABASE_KEY,
-Authorization: Bearer ${SUPABASE_KEY},
+Authorization: `Bearer ${SUPABASE_KEY}`,
 "Content-Type": "application/json",
 ...extra
 };
@@ -112,7 +114,7 @@ async function dbRequest(path, options = {}) {
 checkDatabaseConfig();
 
 const response = await fetch(
-${SUPABASE_URL}/rest/v1/${path},
+`${SUPABASE_URL}/rest/v1/${path}`,
 {
 ...options,
 headers: dbHeaders(options.headers || {})
@@ -145,7 +147,7 @@ Date.now() - PREDICTION_RETENTION_MS
 
 await Promise.all([
 dbRequest(
-match_analyses?expires_at=lt.${encodeURIComponent(now)},
+`match_analyses?expires_at=lt.${encodeURIComponent(now)}`,
 { method: "DELETE" }
 ),
 
@@ -191,7 +193,7 @@ cleanupRunning = false;
 }
 }
 
-setInterval(scheduledCleanup, 10 * 60 * 1000);
+// Cloudflare Workers are event-driven: cleanup runs on demand in protected API routes.
 
 // =====================================
 // QUOTAS PERSISTANTS
@@ -229,7 +231,7 @@ Date.now() - 24 * 60 * 60 * 1000
 ).toISOString();
 
 const rows = await dbRequest(
-api_requests?select=requested_at&requested_at=gt.${encodeURIComponent(dayAgo)}
+`api_requests?select=requested_at&requested_at=gt.${encodeURIComponent(dayAgo)}`
 );
 
 const hourly = rows.filter(
@@ -258,7 +260,7 @@ async function getCache(key) {
 const encoded = encodeURIComponent(key);
 
 const rows = await dbRequest(
-api_cache?cache_key=eq.${encoded}&select=data,expires_at&limit=1
+`api_cache?cache_key=eq.${encoded}&select=data,expires_at&limit=1`
 );
 
 if (!rows.length) return null;
@@ -267,7 +269,7 @@ const item = rows[0];
 
 if (new Date(item.expires_at).getTime() <= Date.now()) {
 await dbRequest(
-api_cache?cache_key=eq.${encoded},
+`api_cache?cache_key=eq.${encoded}`, 
 { method: "DELETE" }
 );
 return null;
@@ -333,7 +335,7 @@ clearTimeout(timeout);
 
 if (!response.ok) {
 throw httpError(
-Erreur ${provider}: HTTP ${response.status},
+`Erreur ${provider}: HTTP ${response.status}`, 
 response.status
 );
 }
@@ -355,13 +357,13 @@ cacheDuration = CACHE_FIXTURES_MS
 ) {
 if (!FOOTBALL_DATA_TOKEN) {
 throw httpError(
-"Jeton FOOTBALL_DATA_TOKEN manquant dans Render.",
+"Jeton FOOTBALL_DATA_TOKEN manquant dans les secrets Cloudflare du Worker.",
 503
 );
 }
 
 return trackedFetch(
-https://api.football-data.org/v4/${endpoint},
+`https://api.football-data.org/v4/${endpoint}`, 
 "FOOTBALL_DATA",
 {
 headers: {
@@ -423,11 +425,11 @@ throw httpError(
 }
 
 return trackedFetch(
-https://footballcharts-backend.onrender.com/api/v1/${endpoint},
+`https://footballcharts-backend.onrender.com/api/v1/${endpoint}`, 
 "FOOTBALL_CHARTS",
 {
 headers: {
-Authorization: Bearer ${FOOTBALL_CHARTS_KEY}
+Authorization: `Bearer ${FOOTBALL_CHARTS_KEY}`
 }
 },
 CACHE_CATALOG_MS
@@ -469,7 +471,7 @@ quotas: await getUsage().catch(() => null)
 
 async function theSportsDBFetch(endpoint) {
 const url =
-https://www.thesportsdb.com/api/v1/json/${THESPORTSDB_KEY}/${endpoint};
+`https://www.thesportsdb.com/api/v1/json/${THESPORTSDB_KEY}/${endpoint}`;
 
 return trackedFetch(
 url,
@@ -767,18 +769,18 @@ researchCount++;
 
 function decodeXml(value = "") {
 return String(value)
-.replace(/<!\(CDATA\[([\s\S]*?)\)]>/g, "$1")
-.replace(/&/g, "&")
-.replace(/"/g, '"')
-.replace(/'|'/g, "'")
-.replace(/</g, "<")
-.replace(/>/g, ">")
-.replace(/&#(\d+);/g, (, n) =>
+.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+.replace(/&#x([0-9a-f]+);/gi, (_, n) =>
+String.fromCharCode(parseInt(n, 16))
+)
+.replace(/&#(\d+);/g, (_, n) =>
 String.fromCharCode(Number(n))
 )
-.replace(/&#x([0-9a-f]+);/gi, (, n) =>
-String.fromCharCode(parseInt(n, 16))
-);
+.replace(/&lt;/g, "<")
+.replace(/&gt;/g, ">")
+.replace(/&quot;/g, '"')
+.replace(/&apos;/g, "'")
+.replace(/&amp;/g, "&");
 }
 
 function cleanText(value = "") {
@@ -790,8 +792,8 @@ return decodeXml(value)
 
 function getXmlTag(block, tag) {
 const expression = new RegExp(
-<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>,
-"i"
+  "<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + tag + ">",
+  "i"
 );
 
 const match = block.match(expression);
@@ -800,7 +802,7 @@ return match ? cleanText(match[1]) : "";
 
 function parseGoogleNewsRSS(xml) {
 const blocks =
-xml.match(/<item\b[^>]>[\s\S]?</item>/gi) || [];
+xml.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
 
 return blocks.map(block => {
 const title = getXmlTag(block, "title");
@@ -809,27 +811,26 @@ const published = getXmlTag(block, "pubDate");
 const description = getXmlTag(block, "description");
 const source = getXmlTag(block, "source");
 
-const timestamp = Date.parse(published);  
+const timestamp = Date.parse(published);
 
-return {  
-  title,  
-  link,  
-  source: source || "Source non précisée",  
-  publishedAt: Number.isFinite(timestamp)  
-    ? new Date(timestamp).toISOString()  
-    : null,  
-  description: description.slice(0, 700)  
+return {
+  title,
+  link,
+  source: source || "Source non précisée",
+  publishedAt: Number.isFinite(timestamp)
+    ? new Date(timestamp).toISOString()
+    : null,
+  description: description.slice(0, 700)
 };
-
 }).filter(item =>
 item.title &&
 item.link &&
-/^https://news.google.com//i.test(item.link)
+/^https:\/\/news\.google\.com\//i.test(item.link)
 );
 }
 
 async function googleNewsSearch(query) {
-const cacheKey = GOOGLE_NEWS_RSS:${query};
+const cacheKey = `GOOGLE_NEWS_RSS:${query}`;
 const cached = await getCache(cacheKey);
 
 if (cached !== null) {
@@ -847,7 +848,7 @@ ceid: "FR:fr"
 });
 
 const url =
-https://news.google.com/rss/search?${params.toString()};
+`https://news.google.com/rss/search?${params.toString()}`;
 
 const controller = new AbortController();
 const timeout = setTimeout(
@@ -871,7 +872,7 @@ clearTimeout(timeout);
 
 if (!response.ok) {
 throw new Error(
-Google Actualités HTTP ${response.status}.
+`Google Actualités HTTP ${response.status}.`
 );
 }
 
@@ -905,26 +906,26 @@ function buildResearchPlan(home, away) {
 return [
 {
 category: "Match et actualités",
-query: "${home}" "${away}" football match actualités
+query: `"${home}" "${away}" football match actualités`
 },
 {
 category: "Blessures domicile",
-query: "${home}" blessures blessés suspendus football
+query: `"${home}" blessures blessés suspendus football`
 },
 {
 category: "Blessures extérieur",
-query: "${away}" blessures blessés suspendus football
+query: `"${away}" blessures blessés suspendus football`
 },
 {
 category: "Compositions et tactique",
-query: "${home}" "${away}" compositions probables football
+query: `"${home}" "${away}" compositions probables football`
 }
 ];
 }
 
 function buildFollowUpPlan(home, away, articles) {
 const text = articles.map(article =>
-${article.title} ${article.description}
+`${article.title} ${article.description}`
 ).join(" ").toLowerCase();
 
 const pattern =
@@ -935,11 +936,11 @@ if (!pattern.test(text)) return [];
 return [
 {
 category: "Vérification des absences",
-query: "${home}" OR "${away}" blessure joueur forfait dernière nouvelle
+query: `"${home}" OR "${away}" blessure joueur forfait dernière nouvelle`
 },
 {
 category: "Remplaçants et compositions",
-query: "${home}" "${away}" remplaçant titulaire absent composition
+query: `"${home}" "${away}" remplaçant titulaire absent composition`
 }
 ];
 }
@@ -950,7 +951,7 @@ const pattern =
 
 return articles
 .filter(article =>
-pattern.test(${article.title} ${article.description})
+pattern.test(`${article.title} ${article.description}`)
 )
 .map(article => ({
 title: article.title,
@@ -1080,8 +1081,68 @@ message: error.message
 });
 
 // =====================================
-// MATCHS DANS LES 12 PROCHAINES HEURES
+// MATCHS DANS LES 48 PROCHAINES HEURES
 // =====================================
+
+// =====================================
+// MATCHS EN DIRECT + VOTES + PRONOSTICS
+// =====================================
+
+app.get("/api/live", async (req, res) => {
+try {
+  const now = new Date();
+  const dateFrom = now.toISOString().slice(0, 10);
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const result = await footballDataFetch(`matches?dateFrom=${dateFrom}&dateTo=${tomorrow}`, 90 * 1000);
+  const liveStatuses = new Set(["IN_PLAY", "PAUSED", "EXTRA_TIME", "PENALTY_SHOOTOUT", "LIVE"]);
+  const matches = safeArray(result.data.matches).filter(match =>
+    liveStatuses.has(String(match.status || "").toUpperCase())
+  );
+  const fixtureIds = matches.filter(match => match.id != null)
+    .map(match => `"football-data:${String(match.id).replace(/[^0-9]/g, "")}"`)
+    .filter(id => id !== '"football-data:"');
+  let predictions = [];
+  let polls = [];
+  if (fixtureIds.length) {
+    predictions = await dbRequest(`predictions?fixture_id=in.(${fixtureIds.join(",")})&status=eq.pending&select=fixture_id,home_team,away_team,market,selection,line,probability,match_start&order=probability.desc&limit=500`);
+  }
+  try {
+    polls = await dbRequest("community_polls?select=id,event_name,question,observed_at,source_url,total_votes,community_poll_options(label,votes,percentage)&order=observed_at.desc&limit=300");
+  } catch (pollError) {
+    console.warn("Votes live indisponibles:", pollError.message);
+  }
+  const norm = value => String(value || "").toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const response = matches.map(match => {
+    const fixtureId = `football-data:${match.id}`;
+    const home = match.homeTeam?.name || "Domicile";
+    const away = match.awayTeam?.name || "Extérieur";
+    const relatedPolls = polls.filter(poll => {
+      const pollText = norm(poll.event_name + " " + poll.question);
+      return norm(home) && norm(away) && pollText.includes(norm(home)) && pollText.includes(norm(away));
+    }).slice(0, 5);
+    const saved = predictions.filter(item => item.fixture_id === fixtureId)
+      .filter(item => ["1X2", "DOUBLE_CHANCE", "TOTAL_GOALS", "BTTS", "EXACT_SCORE"].includes(item.market))
+      .sort((a, b) => Number(b.probability || 0) - Number(a.probability || 0)).slice(0, 5);
+    const currentScore = match.score?.fullTime;
+    return {
+      id: match.id, fixtureId, competition: match.competition?.name || "Compétition",
+      home, away, status: match.status, utcDate: match.utcDate,
+      score: { home: currentScore?.home ?? null, away: currentScore?.away ?? null },
+      predictions: saved,
+      predictionLabel: saved.length ? "Probabilités calculées avant le match, non recalculées en direct." : "Aucun pronostic préalable enregistré pour ce match.",
+      polls: relatedPolls,
+      votesAvailable: relatedPolls.reduce((sum, poll) => sum + Number(poll.total_votes || 0), 0)
+    };
+  });
+  res.json({
+    provider: "Football-Data.org", results: response.length, matches: response,
+    updatedAt: new Date().toISOString(), refreshSeconds: 120, cache: result.fromCache,
+    note: "Les votes proviennent uniquement des sondages communautaires importés. Les probabilités affichées sont des calculs pré-match, pas une prédiction recalculée avec les événements du direct."
+  });
+} catch (error) {
+  res.status(error.status || 500).json({ error: error.message, matches: [], quotas: await getUsage().catch(() => null) });
+}
+});
 
 app.get("/api/fixtures", async (req, res) => {
 try {
@@ -1089,7 +1150,7 @@ await scheduledCleanup();
 
 const now = new Date();  
 const end = new Date(  
-  now.getTime() + 12 * 60 * 60 * 1000  
+  now.getTime() + 48 * 60 * 60 * 1000  
 );  
 
 const dateFrom = now.toISOString().slice(0, 10);  
@@ -1115,7 +1176,7 @@ res.json({
   provider: "Football-Data.org",  
   results: fixtures.length,  
   response: fixtures,  
-  windowHours: 12,  
+  windowHours: 48,  
   cache: result.fromCache,  
   quotas: await getUsage()  
 });
@@ -1136,7 +1197,7 @@ function validateForm(form, label, required = true) {
 if (!Array.isArray(form)) {
 if (required) {
 throw httpError(
-${label} : indique 3 à 10 résultats.,
+`${label} : indique 3 à 10 résultats.`, 
 400
 );
 }
@@ -1145,7 +1206,7 @@ return null;
 
 if (form.length < 3 || form.length > 10) {
 throw httpError(
-${label} : indique entre 3 et 10 matchs.,
+`${label} : indique entre 3 et 10 matchs.`, 
 400
 );
 }
@@ -1162,7 +1223,7 @@ Number.isInteger(Number(match.ga))
 
 if (!valid) {
 throw httpError(
-${label} : gf et ga doivent être des buts entiers positifs.,
+`${label} : gf et ga doivent être des buts entiers positifs.`, 
 400
 );
 }
@@ -1473,7 +1534,7 @@ grid.sort((a, b) => b.probability - a.probability);
 for (const score of grid.slice(0, 5)) {
 add(
 "EXACT_SCORE",
-${score.home}-${score.away},
+`${score.home}-${score.away}`, 
 percent(score.probability)
 );
 }
@@ -1597,7 +1658,7 @@ if (!home || !away || !fixtureId || !matchStart) {
 const kickoff = new Date(matchStart);  
 const now = new Date();  
 const end = new Date(  
-  now.getTime() + 12 * 60 * 60 * 1000  
+  now.getTime() + 48 * 60 * 60 * 1000  
 );  
 
 if (  
@@ -1606,7 +1667,7 @@ if (
   kickoff > end  
 ) {  
   throw httpError(  
-    "Ce match n'est pas dans les 12 prochaines heures.",  
+    "Ce match n'est pas dans les 48 prochaines heures.",  
     400  
   );  
 }  
@@ -1891,7 +1952,7 @@ if (selection === "NO") return both ? "lost" : "won";
 }
 
 if (market === "EXACT_SCORE") {
-return selection === ${homeGoals}-${awayGoals}
+return selection === `${homeGoals}-${awayGoals}`
 ? "won"
 : "lost";
 }
@@ -1902,7 +1963,7 @@ return "unavailable";
 
 async function settleFixture(fixtureId) {
 const rows = await dbRequest(
-predictions?fixture_id=eq.${encodeURIComponent(fixtureId)}&status=eq.pending&select=*
+`predictions?fixture_id=eq.${encodeURIComponent(fixtureId)}&status=eq.pending&select=*`
 );
 
 if (!rows.length) {
@@ -1924,7 +1985,7 @@ message: "Identifiant non compatible avec Football-Data."
 }
 
 const result = await footballDataFetch(
-matches/${footballId},
+`matches/${footballId}`, 
 0
 );
 
@@ -1932,7 +1993,7 @@ const match = result.data;
 
 if (match.status === "CANCELLED" || match.status === "POSTPONED") {
 await dbRequest(
-predictions?fixture_id=eq.${encodeURIComponent(fixtureId)}&status=eq.pending,
+`predictions?fixture_id=eq.${encodeURIComponent(fixtureId)}&status=eq.pending`, 
 {
 method: "PATCH",
 headers: {
@@ -2012,7 +2073,7 @@ evaluated++;
 return {
 fixtureId,
 evaluated,
-score: ${homeGoals}-${awayGoals},
+score: `${homeGoals}-${awayGoals}`,
 status: "FINISHED"
 };
 }
@@ -2090,7 +2151,7 @@ String(utc.getUTCDate()).padStart(2, "0")
 
 async function generateDailyReport(reportDate) {
 const existing = await dbRequest(
-daily_reports?report_date=eq.${encodeURIComponent(reportDate)}&select=report&limit=1
+`daily_reports?report_date=eq.${encodeURIComponent(reportDate)}&select=report&limit=1`
 );
 
 if (existing.length) {
@@ -2101,7 +2162,7 @@ report: existing[0].report
 }
 
 const start = new Date(
-${reportDate}T00:00:00+01:00
+`${reportDate}T00:00:00+01:00`
 ).toISOString();
 
 const end = new Date(
@@ -2109,7 +2170,7 @@ new Date(start).getTime() + 24 * 60 * 60 * 1000
 ).toISOString();
 
 const rows = await dbRequest(
-predictions?select=*&match_start=gte.${encodeURIComponent(start)}&match_start=lt.${encodeURIComponent(end)}&limit=10000
+`predictions?select=*&match_start=gte.${encodeURIComponent(start)}&match_start=lt.${encodeURIComponent(end)}&limit=10000`
 );
 
 const aggregate = {
@@ -2428,6 +2489,16 @@ features: [
 "Protection par quotas API"
 ],
 endpoints: [
+"/api/live",
+"/api/intelligence/overview",
+"/api/intelligence/sources",
+"/api/intelligence/predictions",
+"/api/intelligence/coupons",
+"/api/intelligence/polls",
+"/api/intelligence/performance",
+"/api/intelligence/compare",
+"/api/intelligence/ingest",
+"/api/intelligence/ingest-community",
 "/api/fixtures",
 "/api/catalog",
 "/api/catalog/teams",
@@ -2450,6 +2521,6 @@ endpoints: [
 
 app.listen(PORT, () => {
 console.log(
-BET AGENT AI version 4.5 lancée sur le port ${PORT}
+`BET AGENT AI version 4.5 lancée sur le port ${PORT}`
 );
 });

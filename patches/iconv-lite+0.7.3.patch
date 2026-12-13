@@ -1,0 +1,8 @@
+diff --git a/node_modules/iconv-lite/package.json b/node_modules/iconv-lite/package.json
+--- a/node_modules/iconv-lite/package.json
++++ b/node_modules/iconv-lite/package.json
+@@ -46,4 +46,1 @@
+-    "browser": {
+-        "stream": false
+-    },
+     "devDependencies": {
