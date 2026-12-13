@@ -255,16 +255,21 @@ a{overflow-wrap:anywhere}
 <p class="notice">Les pronostics sont générés automatiquement lors d'une analyse de match programmé. Les analyses manuelles ne sont pas enregistrées.</p>
 <div class="card">
 <h3>Décision principale par match</h3>
-<p class="notice">Le nouveau moteur affiche au maximum une sélection principale par rencontre. Si les preuves sont insuffisantes, il affiche explicitement qu'aucun pronostic fiable n'est retenu. Les anciens enregistrements restent conservés dans l'historique ci-dessous.</p>
+<p class="notice">Une seule issue principale est affichée par rencontre. Si le niveau de preuve est insuffisant, l'application montre l'issue 1X2 la plus probable sans la présenter comme un pronostic validé. Les anciens enregistrements restent dans l'historique détaillé.</p>
+<button class="secondary" onclick="loadPrimaryDecisions()">Actualiser les décisions</button>
 <div id="primary-decisions-list" class="notice">Chargement des décisions principales...</div>
 </div>
+<details class="card">
+<summary><strong>Afficher les performances historiques (tous les anciens enregistrements)</strong></summary>
 <div class="controls">
 <button onclick="loadPredictions()">Actualiser</button>
 <button class="secondary" onclick="loadPerformance()">Performances</button>
 </div>
-<div id="performance-list" class="notice">Chargement des performances...</div>
+<div id="performance-list" class="notice">Ouvre cette section puis actualise les performances.</div>
+</details>
 
-<div class="card">
+<details class="card">
+<summary><strong>Ouvrir les laboratoires scientifiques</strong></summary>
 <h3>Laboratoires scientifiques — Évaluation et contrôle</h3>
 <p class="notice">Ces diagnostics utilisent uniquement les enregistrements présents dans la base. Les échantillons incomplets sont exclus ; aucune cote ni aucun résultat n'est inventé.</p>
 <div class="controls">
@@ -273,10 +278,12 @@ a{overflow-wrap:anywhere}
 <button class="secondary" onclick="loadScientificLaboratory('model-disagreement')">Comparer les modèles</button>
 </div>
 <pre id="scientific-laboratory-output" class="notice" style="white-space:pre-wrap;overflow-wrap:anywhere">Choisis un diagnostic pour afficher les résultats.</pre>
-</div>
+</details>
 </div>
 
-<div class="card">
+<details class="card">
+<summary><strong>Historique détaillé — anciens pronostics et filtres</strong></summary>
+<p class="notice">Cette archive conserve les anciens enregistrements. Elle est masquée par défaut pour garder une seule fiche principale par match dans la vue normale. Aucun historique n'est supprimé.</p>
 <h3>Filtrer les pronostics</h3>
 <select id="prediction-status">
 <option value="">Tous les statuts</option>
@@ -298,8 +305,8 @@ a{overflow-wrap:anywhere}
 <option value="TEAM_GOALS_AWAY">Buts équipe extérieure</option>
 </select>
 <button class="secondary" onclick="loadPredictions()">Appliquer les filtres</button>
-<div id="predictions-list" class="notice">Chargement des pronostics...</div>
-</div>
+<div id="predictions-list" class="notice">Ouvre l'historique détaillé puis applique un filtre pour consulter les anciens enregistrements.</div>
+</details>
 
 <div class="card">
 <h3>Actualiser les résultats</h3>
@@ -1826,10 +1833,22 @@ async function loadPrimaryDecisions() {
         addText(card, "p", "Probabilité estimée : " + pick.probability + "% • Confiance : " + (decision.confidence || "non évaluée"), "notice");
       } else {
         const strongest = decision.strongestScenario || {};
-        addText(card, "p", "Aucun pronostic fiable retenu.", "notice");
-        if (strongest.label) addText(card, "p", "Scénario statistique le plus probable : " + strongest.label + " (" + strongest.probability + "%), sans validation suffisante.", "small");
+        const outcomes = [
+          { label: "Victoire domicile", probability: Number(probs.homeWin) },
+          { label: "Match nul", probability: Number(probs.draw) },
+          { label: "Victoire extérieur", probability: Number(probs.awayWin) }
+        ].filter(item => Number.isFinite(item.probability));
+        outcomes.sort((a, b) => b.probability - a.probability);
+        const fallback = outcomes[0] || null;
+        addText(card, "p", "Aucun pronostic validé : niveau de preuve insuffisant.", "notice");
+        if (strongest.label) {
+          addText(card, "p", "Scénario statistique le plus probable : " + strongest.label + " (" + strongest.probability + "%).", "success");
+        } else if (fallback) {
+          addText(card, "p", "Issue 1X2 la plus probable : " + fallback.label + " (" + fallback.probability + "%).", "success");
+        }
+        addText(card, "p", "Cette issue est la plus probable parmi les trois, pas une certitude ni une sélection validée.", "small");
       }
-      if (probs.homeWin != null) addText(card, "p", "1X2 : domicile " + probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%", "small");
+      if (probs.homeWin != null) addText(card, "p", "Probabilités 1X2 : domicile " + probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%", "small");
       const contextual = analysis.contextualAnalysis || {};
       const evidence = contextual.evidence || {};
       if (evidence.standings) {
@@ -2049,39 +2068,58 @@ async function loadPerformance() {
 async function settlePredictions() {
   const button = document.getElementById("settle-button");
   const output = document.getElementById("settle-result");
-
   button.disabled = true;
-  output.textContent = "Vérification des résultats en cours...";
+  output.textContent = "Vérification progressive des résultats...";
 
   try {
-    const data = await api("/api/predictions/settle", {
-      method: "POST",
-      body: JSON.stringify({})
-    });
+    let after = "";
+    let done = false;
+    let batches = 0;
+    const allResults = [];
+
+    // Le serveur limite chaque invocation à deux rencontres pour éviter
+    // la limite Cloudflare de sous-requêtes par Worker.
+    while (!done && batches < 40) {
+      const endpoint = "/api/predictions/settle" +
+        (after ? "?after=" + encodeURIComponent(after) : "");
+      const data = await api(endpoint, {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      batches++;
+      allResults.push(...(data.results || []));
+      done = data.done === true;
+      after = data.nextAfter || after;
+      output.textContent =
+        "Vérification en cours : " + allResults.length +
+        " rencontre(s) traitée(s), lot " + batches + "...";
+      if (!data.fixturesChecked) break;
+    }
 
     output.replaceChildren();
-
     addText(
       output,
       "p",
-      "Matchs vérifiés : " + data.fixturesChecked,
+      "Rencontres parcourues : " + allResults.length +
+        (done ? " • Vérification terminée." : " • Suite disponible lors d'une prochaine vérification."),
       "success"
     );
 
-    (data.results || []).forEach(item => {
+    allResults.forEach(item => {
       const score = item.score ? " • Score : " + item.score : "";
       addText(
         output,
         "p",
         item.fixtureId + " : " +
-        (item.message || item.status || item.error || "Vérifié") + score,
+          (item.message || item.status || item.error || "Vérifié") + score,
         "notice"
       );
     });
 
-    await loadPredictions();
     await loadPerformance();
-
+    if (!done) {
+      addText(output, "p", "La limite de lots de sécurité a été atteinte. Relance la vérification pour continuer.", "notice");
+    }
   } catch (error) {
     output.textContent = "Erreur : " + error.message;
     output.className = "notice error";

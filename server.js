@@ -2401,33 +2401,33 @@ message: "Score final non disponible."
 }
 
 let evaluated = 0;
+const grouped = new Map();
 
 for (const row of rows) {
-const status = evaluatePrediction(
-row,
-homeGoals,
-awayGoals
-);
+  const status = evaluatePrediction(row, homeGoals, awayGoals);
+  if (!grouped.has(status)) grouped.set(status, []);
+  grouped.get(status).push(row.prediction_key);
+  evaluated++;
+}
 
-await dbRequest(  
-  `predictions?prediction_key=eq.${encodeURIComponent(row.prediction_key)}`,  
-  {  
-    method: "PATCH",  
-    headers: {  
-      Prefer: "return=minimal"  
-    },  
-    body: JSON.stringify({  
-      status,  
-      actual_value: homeGoals + awayGoals,  
-      actual_selection: `${homeGoals}-${awayGoals}`,  
-      result_source: "Football-Data.org",  
-      resolved_at: new Date().toISOString()  
-    })  
-  }  
-);  
-
-evaluated++;
-
+// Regrouper les mises à jour par résultat : une requête PATCH par statut,
+// au lieu d'une requête par pronostic. Cela réduit fortement les sous-requêtes Worker.
+for (const [status, keys] of grouped.entries()) {
+  const encodedKeys = keys.map(key => encodeURIComponent(key)).join(",");
+  await dbRequest(
+    `predictions?fixture_id=eq.${encodeURIComponent(fixtureId)}&prediction_key=in.(${encodedKeys})&status=eq.pending`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        status,
+        actual_value: homeGoals + awayGoals,
+        actual_selection: `${homeGoals}-${awayGoals}`,
+        result_source: "Football-Data.org",
+        resolved_at: new Date().toISOString()
+      })
+    }
+  );
 }
 
 return {
@@ -2444,38 +2444,42 @@ status: "FINISHED"
 
 app.post("/api/predictions/settle", async (req, res) => {
 try {
-const rows = await dbRequest(
-"predictions?select=fixture_id&status=eq.pending&limit=1000"
-);
+  // Curseur stable : chaque invocation traite au maximum 2 matchs.
+  // Le curseur évite de retraiter les matchs déjà parcourus même s'ils sont réglés.
+  const after = String(req.query.after || "").trim();
+  const limit = 2;
+  const afterFilter = after
+    ? `&fixture_id=gt.${encodeURIComponent(after)}`
+    : "";
+  const rows = await dbRequest(
+    `predictions?select=fixture_id&status=eq.pending&order=fixture_id.asc&limit=1000${afterFilter}`
+  );
+  const fixtureIds = [...new Set(rows.map(row => row.fixture_id))]
+    .sort()
+    .slice(0, limit);
+  const results = [];
 
-const fixtureIds = [  
-  ...new Set(rows.map(row => row.fixture_id))  
-];  
+  for (const fixtureId of fixtureIds) {
+    try {
+      results.push(await settleFixture(fixtureId));
+    } catch (error) {
+      results.push({ fixtureId, error: error.message });
+    }
+  }
 
-const results = [];  
-
-for (const fixtureId of fixtureIds) {  
-  try {  
-    results.push(await settleFixture(fixtureId));  
-  } catch (error) {  
-    results.push({  
-      fixtureId,  
-      error: error.message  
-    });  
-  }  
-}  
-
-res.json({  
-  app: "BET AGENT AI",  
-  version: "4.5",  
-  fixturesChecked: fixtureIds.length,  
-  results  
-});
-
+  const nextAfter = fixtureIds.length ? fixtureIds[fixtureIds.length - 1] : after;
+  res.json({
+    app: "BET AGENT AI",
+    version: "4.5",
+    fixturesChecked: fixtureIds.length,
+    totalPendingFixturesAfterCursor: [...new Set(rows.map(row => row.fixture_id))].length,
+    nextAfter,
+    done: rows.length === 0 || fixtureIds.length === 0 ||
+      [...new Set(rows.map(row => row.fixture_id))].length <= limit,
+    results
+  });
 } catch (error) {
-res.status(500).json({
-error: error.message
-});
+  res.status(500).json({ error: error.message });
 }
 });
 
