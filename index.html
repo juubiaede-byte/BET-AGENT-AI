@@ -973,6 +973,44 @@ async function analyzeAllMatches(){
  finally{button.disabled=false;}
 }
 
+function prepareProviderMatchAnalysis(match) {
+  if (!match || !match.home || !match.away || !match.kickoff) return;
+  const kickoff = new Date(match.kickoff);
+  if (!Number.isFinite(kickoff.getTime()) || kickoff.getTime() < Date.now() ||
+      kickoff.getTime() > Date.now() + 48 * 60 * 60 * 1000) {
+    alert("L'analyse enregistrée est limitée aux matchs des prochaines 48 heures.");
+    return;
+  }
+  const stableKey = String(match.matchKey || [
+    match.homeKey || match.home, match.awayKey || match.away, kickoff.toISOString()
+  ].join("|")).slice(0, 220);
+  selectedFixture = {
+    id: "manual-hub:" + stableKey,
+    utcDate: kickoff.toISOString(),
+    homeTeam: { name: match.home },
+    awayTeam: { name: match.away },
+    competition: { name: match.competition || "Compétition issue de la collecte manuelle" }
+  };
+  document.getElementById("manual-home-name").value = match.home;
+  document.getElementById("manual-away-name").value = match.away;
+  document.getElementById("analysis-mode").value = "fixture";
+  const legacy = document.querySelector(".legacy-manual-analysis");
+  if (legacy) {
+    legacy.hidden = false;
+    legacy.style.display = "block";
+  }
+  changeAnalysisMode();
+  document.getElementById("selected-match").textContent =
+    match.home + " — " + match.away + " • " + formatDate(kickoff) +
+    " • Sources : " + (Array.isArray(match.providers) ? match.providers.join(", ") : "collecte manuelle");
+  setMessage("analysis-message",
+    "Match importé. Pour éviter d'inventer des statistiques, renseigne 3 à 10 résultats récents pour chaque équipe, puis lance l'analyse. Elle sera enregistrée avec ses pronostics.",
+    "notice");
+  show("analysis");
+  const note = document.getElementById("analysis-message");
+  if (note) note.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
 async function collectMatchesByDate() {
   const dateInput = document.getElementById("manual-collection-date");
   const button = document.getElementById("manual-collection-button");
@@ -1029,6 +1067,15 @@ async function collectMatchesByDate() {
       } else if (!match.kickoff) {
         addText(card, "p", "Horaire non confirmé : vérification nécessaire avant toute analyse.", "notice");
       }
+      const kickoffMs = match.kickoff ? new Date(match.kickoff).getTime() : NaN;
+      const nowMs = Date.now();
+      const canAnalyze = Number.isFinite(kickoffMs) && kickoffMs >= nowMs && kickoffMs <= nowMs + 48 * 60 * 60 * 1000;
+      const analyzeButton = document.createElement("button");
+      analyzeButton.className = "secondary";
+      analyzeButton.textContent = canAnalyze ? "Préparer l'analyse de ce match" : "Analyse indisponible (horaire hors 48 h ou absent)";
+      analyzeButton.disabled = !canAnalyze;
+      if (canAnalyze) analyzeButton.addEventListener("click", () => prepareProviderMatchAnalysis(match));
+      card.appendChild(analyzeButton);
       results.appendChild(card);
     });
   } catch (error) {
