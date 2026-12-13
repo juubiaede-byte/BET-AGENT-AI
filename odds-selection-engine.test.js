@@ -40,6 +40,18 @@ test("une cote de 1.20 peut être sélectionnée si l'analyse indique un avantag
   assert.equal(result.recommendation.odds, 1.2);
 });
 
+test("le classement principal ne dépend pas de la cote ou de la value", () => {
+  const result = chooseOddsAwareDecision([
+    { market: "1X2", selection: "1", probability: 68, primaryEligible: true, label: "V1" },
+    { market: "TOTAL_GOALS", selection: "UNDER_2.5", probability: 75, primaryEligible: true, label: "Moins de 2,5 buts" }
+  ], { odds: [
+    { market: "1X2", selection: "1", odds: 2.8, bookmaker: "Book A" },
+    { market: "TOTAL_GOALS", selection: "UNDER_2.5", odds: 1.2, bookmaker: "Book A" }
+  ]});
+  assert.equal(result.recommendation.label, "Moins de 2,5 buts");
+  assert.equal(result.recommendation.odds, 1.2);
+});
+
 test("aucune sélection si aucune cote correspondante ou avantage positif", () => {
   const result = chooseOddsAwareDecision([
     { market: "1X2", selection: "1", probability: 68, primaryEligible: true }
