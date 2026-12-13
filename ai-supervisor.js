@@ -213,7 +213,21 @@ module.exports = function registerAiSupervisor(app) {
         modelDisagreement: analysis.modelDisagreement || null,
         researchPriority: analysis.researchPriority || null,
         warning: analysis.warning || null,
-        dataQuality: analysis.dataQuality || null
+        dataQuality: analysis.dataQuality || null,
+        newsEvidence: {
+          status: analysis.newsEvidence?.status || "unavailable",
+          observations: (Array.isArray(analysis.newsEvidence?.observations) ? analysis.newsEvidence.observations : []).slice(0, 8).map(item => ({
+            category: item.category, teams: item.teams, title: item.title,
+            source: item.source, publishedAt: item.publishedAt,
+            verification: item.verification, url: item.url
+          }))
+        },
+        externalEvidence: {
+          status: analysis.externalEvidence?.status || "unavailable",
+          observations: (Array.isArray(analysis.externalEvidence?.observations) ? analysis.externalEvidence.observations : []).slice(0, 8),
+          consensus: (Array.isArray(analysis.externalEvidence?.consensus) ? analysis.externalEvidence.consensus : []).slice(0, 6),
+          polls: (Array.isArray(analysis.externalEvidence?.polls) ? analysis.externalEvidence.polls : []).slice(0, 5)
+        }
       },
       deterministicAudit: deterministic
     };

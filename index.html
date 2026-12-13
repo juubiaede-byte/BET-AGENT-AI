@@ -1850,6 +1850,27 @@ async function loadPrimaryDecisions() {
           ? "Repos : domicile " + rest.homeDays + " jours • extérieur " + rest.awayDays + " jours."
           : "Repos : donnée indisponible.", "small");
       }
+      const news = analysis.newsEvidence || {};
+      if (news.status) {
+        const signals = Array.isArray(news.observations) ? news.observations : [];
+        addText(card, "p", "Actualités d'équipe : " + signals.length + " signal(aux) documentaire(s) • " + (analysis.newsResearch?.searches || []).length + " recherches ciblées.", "small");
+        if (!signals.length) {
+          addText(card, "p", "Aucun signal de presse pertinent trouvé dans la fenêtre analysée ; cela ne prouve pas l'absence de blessés.", "small");
+        }
+        signals.slice(0, 6).forEach(item => {
+          addText(card, "p", item.label + " • " + item.teams.map(team => team === "home" ? "Domicile" : "Extérieur").join(" / ") + " : " + item.title, "small");
+          addText(card, "p", item.source + " • " + formatDate(item.publishedAt) + " • À vérifier", "small");
+          if (item.url && /^https:\/\//i.test(item.url)) {
+            const link = document.createElement("a");
+            link.href = item.url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = "Consulter la source";
+            card.appendChild(link);
+          }
+        });
+        addText(card, "p", "Attention : les articles sont des indices de presse non confirmés. Aucune absence ou composition n'est considérée officielle et ces signaux ne modifient pas seuls les probabilités.", "small");
+      }
       const external = analysis.externalEvidence || {};
       if (external.status) {
         addText(card, "p", "Sources externes : " + (external.observations || []).length + " observation(s) • " + (external.independentSourceCount || 0) + " source(s) indépendante(s) • " + (external.consensus || []).length + " consensus multi-sources.", "small");
