@@ -1447,6 +1447,40 @@ function displayAnalysis(data, container) {
     container.appendChild(lab);
   }
 
+  if (analysis.monteCarlo) {
+    const monte = document.createElement("div");
+    monte.className = "card";
+    addText(monte, "h3", "Laboratoire Monte-Carlo — simulation reproductible");
+    addText(monte, "p", "Simulations : " + (analysis.monteCarlo.simulations || 0) +
+      " • Statut : " + (analysis.monteCarlo.status || "indisponible"), "notice");
+    if (analysis.monteCarlo.probabilities) {
+      const p = analysis.monteCarlo.probabilities;
+      addText(monte, "p", "1 : " + p.homeWin + "% • N : " + p.draw +
+        "% • 2 : " + p.awayWin + "% • Plus de 2,5 : " + p.over25 + "%", "notice");
+      addText(monte, "p", "Scores simulés : " +
+        (analysis.monteCarlo.topScores || []).map(x => x.score + " (" + x.probability + "%)").join(" • "), "notice");
+    }
+    addText(monte, "p", analysis.monteCarlo.warning || "Simulation expérimentale.", "small");
+    container.appendChild(monte);
+  }
+
+  if (analysis.discoveryResearch) {
+    const discovery = document.createElement("div");
+    discovery.className = "card";
+    addText(discovery, "h3", "Laboratoire de recherche et de découverte");
+    addText(discovery, "p", "Échantillons : domicile " +
+      analysis.discoveryResearch.samples.home + " • extérieur " +
+      analysis.discoveryResearch.samples.away, "notice");
+    addText(discovery, "p", "Observations atypiques : " +
+      (analysis.discoveryResearch.atypicalObservations || []).length +
+      " • Hypothèses à valider : " +
+      (analysis.discoveryResearch.hypotheses || []).length, "notice");
+    (analysis.discoveryResearch.hypotheses || []).forEach(item =>
+      addText(discovery, "p", item.statement + " — " + item.status, "notice"));
+    addText(discovery, "p", analysis.discoveryResearch.temporalBreakDetection.reason, "small");
+    container.appendChild(discovery);
+  }
+
   const atlas = analysis.outcomeBasinAtlas;
   renderOutcomeBasinAtlas(atlas, document.getElementById("basin-atlas-output"));
   if (atlas) {
