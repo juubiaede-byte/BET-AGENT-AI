@@ -1832,10 +1832,22 @@ async function loadPrimaryDecisions() {
         addText(card, "p", "Probabilité estimée : " + pick.probability + "% • Confiance : " + (decision.confidence || "non évaluée"), "notice");
       } else {
         const strongest = decision.strongestScenario || {};
-        addText(card, "p", "Aucun pronostic fiable retenu.", "notice");
-        if (strongest.label) addText(card, "p", "Scénario statistique le plus probable : " + strongest.label + " (" + strongest.probability + "%), sans validation suffisante.", "small");
+        const outcomes = [
+          { label: "Victoire domicile", probability: Number(probs.homeWin) },
+          { label: "Match nul", probability: Number(probs.draw) },
+          { label: "Victoire extérieur", probability: Number(probs.awayWin) }
+        ].filter(item => Number.isFinite(item.probability));
+        outcomes.sort((a, b) => b.probability - a.probability);
+        const fallback = outcomes[0] || null;
+        addText(card, "p", "Aucun pronostic validé : niveau de preuve insuffisant.", "notice");
+        if (strongest.label) {
+          addText(card, "p", "Scénario statistique le plus probable : " + strongest.label + " (" + strongest.probability + "%).", "success");
+        } else if (fallback) {
+          addText(card, "p", "Issue 1X2 la plus probable : " + fallback.label + " (" + fallback.probability + "%).", "success");
+        }
+        addText(card, "p", "Cette issue est la plus probable parmi les trois, pas une certitude ni une sélection validée.", "small");
       }
-      if (probs.homeWin != null) addText(card, "p", "1X2 : domicile " + probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%", "small");
+      if (probs.homeWin != null) addText(card, "p", "Probabilités 1X2 : domicile " + probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%", "small");
       const contextual = analysis.contextualAnalysis || {};
       const evidence = contextual.evidence || {};
       if (evidence.standings) {
