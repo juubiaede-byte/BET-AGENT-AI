@@ -2250,7 +2250,7 @@ function renderDecisionCard(row,container,compact=false) {
   addText(card,"p","Coup d'envoi : "+formatDate(row.match_start),"small");
   if(decision.status==="recommended"&&decision.recommendation){const pick=decision.recommendation;addText(card,"p","Sélection principale : "+(pick.label||(pick.market+" — "+pick.selection)),"success");addText(card,"p","Probabilité estimée : "+pick.probability+"% • cote "+pick.odds+" • "+(pick.bookmaker||"Bookmaker inconnu")+" • Confiance : "+(decision.confidence||"non évaluée"),"notice");}
   else addText(card,"p","Aucun pronostic validé : les seuils de preuve ou la taille minimale de l'échantillon ne sont pas atteints.","notice");
-  if([probs.homeWin,probs.draw,probs.awayWin].every(v=>Number.isFinite(Number(v))))addText(card,"p","1X2 indicatif : domicile "+probs.homeWin+"% • nul "+probs.draw+"% • extérieur "+probs.awayWin+"%","small");
+
   const candidates=Array.isArray(analysis.marketCandidates)?analysis.marketCandidates:[];
   if(candidates.length){const details=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Comparer les marchés calculables ("+candidates.length+")";details.appendChild(summary);candidates.filter(x=>Number(x.odds)>=1.2).forEach(item=>addText(details,"p",(item.label||item.market+" — "+item.selection)+" • "+item.probability+"% • cote "+item.odds+" • "+(item.bookmaker||"Bookmaker inconnu"),"small"));card.appendChild(details);}
   const providerFusion=analysis.providerHubEvidence||{};
@@ -2321,13 +2321,11 @@ async function loadCouponToday(){
       if(decision.status==="recommended"&&decision.recommendation){
         const pick=decision.recommendation;
         addText(card,"p","Décision principale : "+(pick.label||pick.market+" — "+pick.selection),"success");
-        addText(card,"p","Probabilité estimée : "+pick.probability+"% • Confiance : "+(decision.confidence||"non évaluée"),"notice");
+        addText(card,"p","Probabilité estimée : "+pick.probability+"% • cote "+pick.odds+" • "+(pick.bookmaker||"Bookmaker inconnu")+" • Confiance : "+(decision.confidence||"non évaluée"),"notice");
       }else{
         addText(card,"p","Aucune sélection validée : les preuves ou l'échantillon ne suffisent pas. Aucune recommandation n'est proposée.","notice");
       }
-      if(Number.isFinite(Number(probs.homeWin))&&Number.isFinite(Number(probs.draw))&&Number.isFinite(Number(probs.awayWin))){
-        addText(card,"p","1X2 indicatif : domicile "+probs.homeWin+"% • nul "+probs.draw+"% • extérieur "+probs.awayWin+"%","small");
-      }
+
       if(row.created_at)addText(card,"p","Analyse enregistrée : "+formatDate(row.created_at),"small");
       container.appendChild(card);
     });
@@ -2408,19 +2406,7 @@ async function loadPrimaryDecisions() {
           "notice"
         );
       }
-      if (
-        Number.isFinite(Number(probs.homeWin)) &&
-        Number.isFinite(Number(probs.draw)) &&
-        Number.isFinite(Number(probs.awayWin))
-      ) {
-        addText(
-          card,
-          "p",
-          "Distribution statistique 1X2 indicative (non validée, pas une sélection) : domicile " +
-            probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%",
-          "small"
-        );
-      }
+
       const candidates = Array.isArray(analysis.marketCandidates) ? analysis.marketCandidates : [];
       if (candidates.length) {
         const comparison = document.createElement("details");
@@ -2433,7 +2419,7 @@ async function loadPrimaryDecisions() {
           addText(comparison, "p", (item.label || (item.market + " — " + item.selection)) +
             " • probabilité indépendante " + item.probability + "% • cote " + item.odds + " • " + (item.bookmaker || "Bookmaker inconnu") + (item.edgePercentagePoints == null ? "" : " • écart " + item.edgePercentagePoints + " pts"), "small");
         });
-        addText(comparison, "p", "Les marchés à 0,5 but sont exclus de la sélection principale. Les cotes bookmaker ne sont pas rapprochées : la value bet n'est pas évaluée.", "small");
+        addText(comparison, "p", "Les propositions sont calculées indépendamment des cotes. Seules celles avec une cote réelle d’au moins 1,20 sont affichées ; le nombre dépend des données disponibles.", "small");
         if (Array.isArray(analysis.unavailableMarkets) && analysis.unavailableMarkets.length) {
           const unavailable = document.createElement("details");
           const unavailableSummary = document.createElement("summary");
