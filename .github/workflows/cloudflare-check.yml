@@ -23,5 +23,30 @@ jobs:
         run: npm install
       - name: Check application JavaScript syntax
         run: node --check server.js && node --check intelligence.js && node --check intelligence-ui.js
+      - name: Check inline frontend scripts
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const vm = require("node:vm");
+          const html = fs.readFileSync("index.html", "utf8");
+          const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+            .map(match => match[1]).filter(source => source.trim());
+          scripts.forEach((source, index) => new vm.Script(source, { filename: "index-inline-" + index + ".js" }));
+          console.log("Scripts intégrés vérifiés :", scripts.length);
+          NODE
       - name: Validate Worker bundle
         run: npx wrangler deploy --dry-run
+      - name: Smoke test local Worker and Express
+        run: |
+          npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/bet-agent-ai-worker.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8787/ -o /tmp/bet-agent-ai-health.json; then
+              break
+            fi
+            sleep 1
+          done
+          test -s /tmp/bet-agent-ai-health.json
+          grep -q '"app":"BET AGENT AI"' /tmp/bet-agent-ai-health.json
+          cat /tmp/bet-agent-ai-health.json
