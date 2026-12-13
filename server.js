@@ -907,26 +907,26 @@ function buildResearchPlan(home, away) {
 return [
 {
 category: "Match et actualités",
-query: "${home}" "${away}" football match actualités
+query: `"${home}" "${away}" football match actualités`
 },
 {
 category: "Blessures domicile",
-query: "${home}" blessures blessés suspendus football
+query: `"${home}" blessures blessés suspendus football`
 },
 {
 category: "Blessures extérieur",
-query: "${away}" blessures blessés suspendus football
+query: `"${away}" blessures blessés suspendus football`
 },
 {
 category: "Compositions et tactique",
-query: "${home}" "${away}" compositions probables football
+query: `"${home}" "${away}" compositions probables football`
 }
 ];
 }
 
 function buildFollowUpPlan(home, away, articles) {
 const text = articles.map(article =>
-${article.title} ${article.description}
+`${article.title} ${article.description}`
 ).join(" ").toLowerCase();
 
 const pattern =
@@ -937,11 +937,11 @@ if (!pattern.test(text)) return [];
 return [
 {
 category: "Vérification des absences",
-query: "${home}" OR "${away}" blessure joueur forfait dernière nouvelle
+query: `"${home}" OR "${away}" blessure joueur forfait dernière nouvelle`
 },
 {
 category: "Remplaçants et compositions",
-query: "${home}" "${away}" remplaçant titulaire absent composition
+query: `"${home}" "${away}" remplaçant titulaire absent composition`
 }
 ];
 }
@@ -952,7 +952,7 @@ const pattern =
 
 return articles
 .filter(article =>
-pattern.test(${article.title} ${article.description})
+pattern.test(`${article.title} ${article.description}`)
 )
 .map(article => ({
 title: article.title,
@@ -2014,7 +2014,7 @@ evaluated++;
 return {
 fixtureId,
 evaluated,
-score: ${homeGoals}-${awayGoals},
+score: `${homeGoals}-${awayGoals}`,
 status: "FINISHED"
 };
 }
