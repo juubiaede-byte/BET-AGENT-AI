@@ -34,7 +34,7 @@ const accessLoginAttempts = new Map();
 function bytesToBase64Url(bytes) {
   let binary = "";
   for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
 }
 
 function base64UrlToText(value) {
@@ -99,11 +99,11 @@ async function passwordMatches(candidate) {
 }
 
 app.get("/api/auth/status", (req, res) => {
-  res.json({ enabled: Boolean(APP_ACCESS_PASSWORD && APP_SESSION_SECRET) });
+  res.json({ enabled: Boolean(APP_ACCESS_PASSWORD && APP_SESSION_SECRET.length >= 32) });
 });
 
 app.post("/api/auth/login", async (req, res) => {
-  if (!APP_ACCESS_PASSWORD || !APP_SESSION_SECRET) {
+  if (!APP_ACCESS_PASSWORD || APP_SESSION_SECRET.length < 32) {
     return res.status(503).json({
       error: "Protection non configurée. Ajoute APP_ACCESS_PASSWORD et APP_SESSION_SECRET dans les secrets Cloudflare."
     });
@@ -135,7 +135,7 @@ app.use(async (req, res, next) => {
   if (req.path === "/api/auth/status" || req.path === "/api/auth/login") return next();
   // Le job CRON garde son authentification Bearer CRON_SECRET existante.
   if (req.path === "/api/jobs/daily-report") return next();
-  if (!APP_ACCESS_PASSWORD || !APP_SESSION_SECRET) {
+  if (!APP_ACCESS_PASSWORD || APP_SESSION_SECRET.length < 32) {
     return res.status(503).json({ error: "Protection privée non configurée sur le serveur." });
   }
   const authorization = String(req.headers.authorization || "");
