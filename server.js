@@ -14,6 +14,7 @@ const { buildDiscoveryResearch } = require("./discovery-research-engine");
 const { buildResearchPriority } = require("./research-priority-engine");
 const { buildDecisionModel } = require("./single-match-decision-engine");
 const { buildContextualAdjustment } = require("./match-context-engine");
+const { buildExternalEvidence, eventMatchesFixture } = require("./external-evidence-engine");
 
 const app = express();
 app.use(cors());
@@ -1967,6 +1968,55 @@ async function getFixtureContext(fixture, forms) {
   await Promise.all(tasks);
   return output;
 }
+async function getExternalEvidence(fixture) {
+  const kickoff=new Date(fixture.utcDate);
+  const kickoffMs=kickoff.getTime();
+  if(!Number.isFinite(kickoffMs))return {status:"unavailable",reason:"Date du match invalide.",observations:[],consensus:[],polls:[]};
+  const from=new Date(kickoffMs-36*60*60*1000).toISOString();
+  const to=new Date(kickoffMs+3*60*60*1000).toISOString();
+  const errors=[];
+  let predictions=[];
+  let pollRows=[];
+  const requests=await Promise.allSettled([
+    dbRequest(`external_predictions?select=source_name,source_item_id,event_name,event_start,market,selection,odds,probability,published_at,source_url,status&sport=eq.football&event_start=gte.${encodeURIComponent(from)}&event_start=lte.${encodeURIComponent(to)}&published_at=gte.${encodeURIComponent(from)}&published_at=lte.${encodeURIComponent(kickoff.toISOString())}&status=eq.pending&order=published_at.desc&limit=200`),
+    dbRequest(`community_polls?select=id,source_id,event_name,question,observed_at,source_url,total_votes&observed_at=gte.${encodeURIComponent(from)}&observed_at=lte.${encodeURIComponent(kickoff.toISOString())}&limit=200`)
+  ]);
+  if(requests[0].status==="fulfilled")predictions=safeArray(requests[0].value);
+  else errors.push("Pronostics externes: "+String(requests[0].reason?.message||requests[0].reason).slice(0,160));
+  if(requests[1].status==="fulfilled")pollRows=safeArray(requests[1].value);
+  else errors.push("Votes publics: "+String(requests[1].reason?.message||requests[1].reason).slice(0,160));
+  const matchedPollRows=pollRows.filter(poll=>eventMatchesFixture(poll.event_name,fixture.homeTeam?.name,fixture.awayTeam?.name));
+  let options=[];
+  if(matchedPollRows.length){
+    const ids=matchedPollRows.map(poll=>poll.id).filter(Boolean);
+    if(ids.length){
+      try{
+        options=await dbRequest(`community_poll_options?select=poll_id,label,votes,percentage&poll_id=in.(${ids.join(",")})`);
+      }catch(error){errors.push("Options des votes publics: "+String(error.message||error).slice(0,160));}
+    }
+  }
+  const grouped=matchedPollRows.map(poll=>({
+    ...poll,
+    options:safeArray(options).filter(option=>option.poll_id===poll.id)
+  }));
+  const evidence=buildExternalEvidence({
+    predictions,
+    polls:grouped,
+    home:fixture.homeTeam?.name,
+    away:fixture.awayTeam?.name,
+    kickoff:fixture.utcDate
+  });
+  return {
+    ...evidence,
+    storage:{externalPredictionsRead:predictions.length,communityPollsRead:pollRows.length,matchedPolls:matchedPollRows.length},
+    errors,
+    sources:{
+      AccuratePredict:"Données utilisées uniquement si elles sont présentes dans external_predictions et correspondent exactement au match.",
+      Prebetone:"Les pages publiques sont archivées en snapshots; les sélections masquées ne sont pas utilisées.",
+      communityVotes:matchedPollRows.length?"Votes publics correspondants trouvés.":"Aucun vote public correspondant enregistré."
+    }
+  };
+}
 async function saveFixtureAnalysis(fixture,forms){
   const homeName=validateTeamName(fixture.homeTeam?.name,"Nom équipe domicile"),awayName=validateTeamName(fixture.awayTeam?.name,"Nom équipe extérieure");
   const kickoff=new Date(fixture.utcDate),now=new Date();
@@ -1974,12 +2024,16 @@ async function saveFixtureAnalysis(fixture,forms){
   const fixtureKey="football-data:"+String(fixture.id);
   const existing=await dbRequest(`match_analyses?fixture_id=eq.${encodeURIComponent(fixtureKey)}&expires_at=gt.${encodeURIComponent(now.toISOString())}&select=id&limit=1`);
   if(existing.length)return {fixtureId:fixtureKey,status:"already_analyzed",home:homeName,away:awayName};
-  const contextualData=await getFixtureContext(fixture,forms);
+  const [contextualData,externalEvidence]=await Promise.all([
+    getFixtureContext(fixture,forms),
+    getExternalEvidence(fixture)
+  ]);
   const analysis=analyzeMatch(
     {id:fixture.homeTeam?.id,name:homeName,homeForm:forms.home.form},
     {id:fixture.awayTeam?.id,name:awayName,awayForm:forms.away.form},
     {homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue,contextualData}
   );
+  analysis.externalEvidence=externalEvidence;
   analysis.dataQuality={
     provider:"Football-Data.org",
     homeVenueHistory:forms.home.exactVenue?"Domicile confirmé":"Forme générale faute de 3 matchs à domicile",
@@ -1987,6 +2041,10 @@ async function saveFixtureAnalysis(fixture,forms){
     homeMatches:forms.home.matchesUsed,awayMatches:forms.away.matchesUsed,
     standings:contextualData.standings.status,
     headToHead:contextualData.headToHead.status,
+    externalEvidence:externalEvidence.status,
+    externalSourceCount:externalEvidence.independentSourceCount||0,
+    externalConsensusCount:safeArray(externalEvidence.consensus).length,
+    publicPollCount:safeArray(externalEvidence.polls).length,
     restDays:{home:forms.home.restDays,away:forms.away.restDays},
     scheduleDensity:{home7d:forms.home.recentMatches7d,away7d:forms.away.recentMatches7d,home14d:forms.home.recentMatches14d,away14d:forms.away.recentMatches14d},
     warning:"Classement, confrontations directes et repos sont intégrés uniquement lorsque disponibles. Absences, compositions probables, tactiques, cotes et pronostics externes ne sont pas encore intégrés automatiquement."
