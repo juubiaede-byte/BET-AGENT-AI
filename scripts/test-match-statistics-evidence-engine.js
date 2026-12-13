@@ -68,7 +68,7 @@ const insufficient = buildMatchStatisticsEvidence({
   },
   csvText: csv
 });
-assert.equal(insufficient.status, "partial");
+assert.equal(insufficient.status, "insufficient_history");
 assert.equal(insufficient.metrics.corners.expectedTotal, null);
 
 console.log("Match statistics evidence tests passed.");
