@@ -2489,6 +2489,16 @@ features: [
 "Protection par quotas API"
 ],
 endpoints: [
+"/api/live",
+"/api/intelligence/overview",
+"/api/intelligence/sources",
+"/api/intelligence/predictions",
+"/api/intelligence/coupons",
+"/api/intelligence/polls",
+"/api/intelligence/performance",
+"/api/intelligence/compare",
+"/api/intelligence/ingest",
+"/api/intelligence/ingest-community",
 "/api/fixtures",
 "/api/catalog",
 "/api/catalog/teams",
