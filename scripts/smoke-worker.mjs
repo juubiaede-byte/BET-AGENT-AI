@@ -36,7 +36,8 @@ async function main() {
         console.log("Worker Express opérationnel :", body);
         const checks = [
           { path: "/api/live", expectedStatus: 503, label: "LIVE route/configuration guard" },
-          { path: "/api/intelligence/overview", expectedStatus: 503, label: "Intelligence route/configuration guard" }
+          { path: "/api/intelligence/overview", expectedStatus: 503, label: "Intelligence route/configuration guard" },
+          { path: "/api/intelligence/agent/status", expectedStatus: 200, label: "Autonomous intelligence agent status" }
         ];
         for (const check of checks) {
           const route = await fetch("http://127.0.0.1:8787" + check.path, {
@@ -46,7 +47,7 @@ async function main() {
             throw new Error(check.label + ": HTTP " + route.status + ", attendu " + check.expectedStatus);
           }
           const payload = await route.json();
-          if (!payload || typeof payload !== "object" || !payload.error) {
+          if (!payload || typeof payload !== "object" || (check.expectedStatus === 503 && !payload.error) || (check.expectedStatus === 200 && !payload.agent)) {
             throw new Error(check.label + ": réponse d'erreur structurée absente");
           }
           console.log("Route vérifiée :", check.path, route.status);
