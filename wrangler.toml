@@ -2,6 +2,7 @@ name = "bet-agent-ai"
 main = "worker.js"
 compatibility_date = "2026-12-13"
 compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
+previews = { vars = { ENVIRONMENT = "preview" } }
 
 [observability]
 enabled = true
@@ -11,6 +12,3 @@ enabled = true
 
 [triggers]
 crons = ["*/15 * * * *"]
-
-# Preview-only configuration. Do not bind production data stores here.
-previews = { vars = { ENVIRONMENT = "preview" } }
