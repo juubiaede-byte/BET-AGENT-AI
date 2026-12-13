@@ -4,7 +4,14 @@ const { normalizeProviderMatches } = require("./football-provider-normalizer");
 
 // Central, server-side provider hub. No provider key is ever returned to clients.
 // Collection is explicit and cached to protect free quotas.
-const CACHE_TTL_MS = 10 * 60 * 1000;
+const CACHE_TTL_MS = 10 * 60 * 1000; // Repli si aucun coup d'envoi exploitable.
+const CACHE_AFTER_KICKOFF_MS = 3 * 60 * 60 * 1000;
+function cacheDurationForMatches(normalizedMatches) {
+  const matches = normalizedMatches && Array.isArray(normalizedMatches.matches) ? normalizedMatches.matches : [];
+  const kickoffs = matches.map(match => new Date(match && match.kickoff).getTime()).filter(Number.isFinite);
+  if (!kickoffs.length) return CACHE_TTL_MS;
+  return Math.max(...kickoffs) + CACHE_AFTER_KICKOFF_MS - Date.now();
+}
 const REQUEST_TIMEOUT_MS = 10000;
 const cache = new Map();
 
@@ -164,7 +171,7 @@ function registerFootballProviderHub(app, cacheStore = {}) {
   async function collectDate(date) {
     const cacheKey = "hub:v2:" + date;
     const existing = cache.get(cacheKey);
-    if (existing && Date.now() - existing.time < CACHE_TTL_MS) {
+    if (existing && existing.expiresAt > Date.now()) {
       return { ...existing.value, cached: true, providers: existing.value.providers.map(item => ({ ...item, cached: true })) };
     }
     if (inFlight.has(cacheKey)) return inFlight.get(cacheKey);
@@ -205,18 +212,19 @@ function registerFootballProviderHub(app, cacheStore = {}) {
         data: item.data == null ? null : boundedPreview(item.data)
       }));
       const normalizedMatches = normalizeProviderMatches(providers, date);
+      const effectiveCacheTtlMs = cacheDurationForMatches(normalizedMatches);
       const value = {
         date,
         cached: false,
-        cacheTtlMs: CACHE_TTL_MS,
+        cacheTtlMs: effectiveCacheTtlMs,
         policy: "Collecte à la demande, cache 10 minutes, aucune clé transmise au navigateur. Les matchs ne sont regroupés que si les équipes et le coup d envoi concordent à ±3 heures.",
         attribution: ["Bet Better (CC BY 4.0)", "SportScore (Powered by SportScore)"],
         providers,
         normalizedMatches
       };
-      cache.set(cacheKey, { time: Date.now(), value });
-      if (typeof cacheStore.setCache === "function") {
-        try { await cacheStore.setCache("football-provider-hub:" + date, "football-provider-hub", value, CACHE_TTL_MS); }
+      if (effectiveCacheTtlMs > 0) cache.set(cacheKey, { time: Date.now(), expiresAt: Date.now() + effectiveCacheTtlMs, value });
+      if (effectiveCacheTtlMs > 0 && typeof cacheStore.setCache === "function") {
+        try { await cacheStore.setCache("football-provider-hub:v2:" + date, "football-provider-hub", value, effectiveCacheTtlMs); }
         catch (error) { console.warn("Football provider persistent cache write:", error.message); }
       }
       return value;
