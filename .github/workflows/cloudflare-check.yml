@@ -42,24 +42,46 @@ jobs:
         run: npx wrangler deploy --dry-run
       - name: Smoke test local Worker and Express
         run: |
-          npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/bet-agent-ai-worker.log 2>&1 &
-          PID=$!
-          trap 'kill "$PID" 2>/dev/null || true' EXIT
-          READY=0
-          for attempt in $(seq 1 15); do
-            if curl --silent --fail --max-time 1 http://127.0.0.1:8787/ -o /tmp/bet-agent-ai-health.json; then
-              READY=1
-              break
-            fi
-            sleep 1
-          done
-          if [ "$READY" -ne 1 ]; then
-            cat /tmp/bet-agent-ai-worker.log
-            exit 1
-          fi
-          if ! grep -q '"app":"BET AGENT AI"' /tmp/bet-agent-ai-health.json; then
-            cat /tmp/bet-agent-ai-health.json
-            cat /tmp/bet-agent-ai-worker.log
-            exit 1
-          fi
-          cat /tmp/bet-agent-ai-health.json
+          node - <<'NODE'
+          const { spawn } = require("node:child_process");
+          const child = spawn("bash", ["-lc", "exec npx wrangler dev --local --ip 127.0.0.1 --port 8787"], {
+            stdio: ["ignore", "pipe", "pipe"]
+          });
+          let logs = "";
+          for (const stream of [child.stdout, child.stderr]) {
+            stream.on("data", chunk => {
+              logs = (logs + chunk.toString()).slice(-12000);
+            });
+          }
+          const stop = () => {
+            if (child.exitCode === null) child.kill("SIGTERM");
+          };
+          (async () => {
+            const deadline = Date.now() + 20000;
+            while (Date.now() < deadline) {
+              if (child.exitCode !== null) throw new Error("Wrangler s’est arrêté :\n" + logs);
+              try {
+                const response = await fetch("http://127.0.0.1:8787/", {
+                  signal: AbortSignal.timeout(1000)
+                });
+                if (response.ok) {
+                  const body = await response.text();
+                  if (!body.includes('"app":"BET AGENT AI"')) {
+                    throw new Error("Réponse inattendue : " + body);
+                  }
+                  console.log("Worker Express opérationnel :", body);
+                  stop();
+                  return;
+                }
+              } catch (error) {
+                if (error.message.startsWith("Réponse inattendue")) throw error;
+              }
+              await new Promise(resolve => setTimeout(resolve, 500));
+            }
+            throw new Error("Le Worker n’a pas répondu dans les 20 secondes :\n" + logs);
+          })().catch(error => {
+            console.error(error);
+            stop();
+            process.exitCode = 1;
+          });
+          NODE
