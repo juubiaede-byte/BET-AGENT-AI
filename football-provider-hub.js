@@ -181,7 +181,8 @@ function registerFootballProviderHub(app, cacheStore = {}) {
         try {
           const saved = await cacheStore.getCache("football-provider-hub:v2:" + date);
           if (saved && Array.isArray(saved.providers) && Array.isArray(saved.normalizedMatches?.matches)) {
-            cache.set(cacheKey, { time: Date.now(), value: saved });
+            // La validité exacte est gérée par api_cache (expires_at). Ne pas
+            // redémarrer artificiellement le TTL en mémoire lors d'une lecture persistante.
             return { ...saved, cached: true, providers: saved.providers.map(item => ({ ...item, cached: true })) };
           }
         } catch (error) {
