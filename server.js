@@ -114,7 +114,7 @@ async function dbRequest(path, options = {}) {
 checkDatabaseConfig();
 
 const response = await fetch(
-${SUPABASE_URL}/rest/v1/${path},
+`${SUPABASE_URL}/rest/v1/${path}`,
 {
 ...options,
 headers: dbHeaders(options.headers || {})
