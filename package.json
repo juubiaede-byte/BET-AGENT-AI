@@ -8,7 +8,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "postinstall": "patch-package",
-    "test": "node --test provider-evidence-fusion.test.js odds-selection-engine.test.js"
+    "test": "node --test provider-evidence-fusion.test.js odds-selection-engine.test.js therundown-odds-provider.test.js"
   },
   "dependencies": {
     "express": "^4.21.2",
