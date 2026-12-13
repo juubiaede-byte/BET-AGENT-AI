@@ -404,6 +404,9 @@ function saveBackendUrl() {
 }
 
 async function api(path, options = {}) {
+  if (!API_URL) {
+    throw new Error("Adresse du serveur Cloudflare non configurée. Ouvre Paramètres et enregistre l’adresse du Worker.");
+  }
   const response = await fetch(API_URL + path, {
     ...options,
     headers: {
