@@ -1856,6 +1856,11 @@ async function loadPrimaryDecisions() {
         if (external.status === "no_matching_public_observations") {
           addText(card, "p", "Aucun pronostic externe public correspondant n'a été enregistré.", "small");
         }
+        (external.observations || []).slice(0, 4).forEach(item => {
+          addText(card, "p", "Source " + item.source + " : " + item.market + " " + item.selection +
+            (item.probability == null ? "" : " • " + item.probability + "%") +
+            (item.odds == null ? "" : " • cote " + item.odds), "small");
+        });
         (external.consensus || []).slice(0, 3).forEach(item => {
           addText(card, "p", "Convergence externe : " + item.market + " " + item.selection + " • " + item.independentSources + " sources" + (item.probabilityMean == null ? "" : " • moyenne " + item.probabilityMean + "%"), "small");
         });
