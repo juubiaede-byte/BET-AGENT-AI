@@ -45,14 +45,25 @@ function buildModelDisagreement(analysis) {
     });
   }
   const maxDivergence = pairs.length ? Math.max(...pairs.map(pair => pair.totalVariation)) : null;
+  // Les quatre sorties sont calculées à partir du même socle de forme/buts attendus.
+  // Poisson, Monte-Carlo et Atlas ne constituent donc pas trois confirmations indépendantes.
+  const sharedInputModels = models.map(model => model.name);
+  const independenceAssessment = {
+    status: models.length ? "shared_inputs" : "not_available",
+    effectiveIndependentFamilies: models.length ? 1 : 0,
+    sharedInputModels,
+    independentExternalBenchmarks: 0,
+    note: "Les moteurs partagent les mêmes historiques et/ou les mêmes buts attendus. Leur proximité mesure la stabilité numérique, pas un consensus de sources indépendantes."
+  };
   return {
     status: models.length < 2 ? "insufficient_models" : "compared",
     models,
     pairs,
     disagreement: maxDivergence === null ? "not_available" : maxDivergence >= 0.20 ? "high" : maxDivergence >= 0.10 ? "moderate" : "low",
     maxTotalVariation: maxDivergence,
+    independenceAssessment,
     marketBenchmark: "unavailable",
-    warning: "Les sorties des moteurs peuvent partager les mêmes données et hypothèses : elles ne sont pas statistiquement indépendantes. Les cotes de marché ne sont jamais simulées."
+    warning: "Accord entre moteurs non indépendants : aucune cote de marché ni confirmation externe indépendante n'est disponible dans cette comparaison."
   };
 }
 module.exports = { buildModelDisagreement };
