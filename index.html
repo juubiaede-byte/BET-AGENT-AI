@@ -2545,12 +2545,17 @@ async function loadPrimaryDecisions() {
         (external.consensus || []).slice(0, 3).forEach(item => {
           addText(card, "p", "Convergence externe : " + item.market + " " + item.selection + " • " + item.independentSources + " sources" + (item.probabilityMean == null ? "" : " • moyenne " + item.probabilityMean + "%"), "small");
         });
+        const voteSummary = analysis.publicVoteSummary || {};
+        addText(card, "p", "Votes publics vérifiés : " + (voteSummary.totalVotes || 0) + " votant(s) • " + (voteSummary.pollCount || 0) + " sondage(s) • poids maximal 5 %.", "small");
         if ((external.polls || []).length) {
-          (external.polls || []).slice(0, 2).forEach(poll => addText(card, "p", "Vote public : " + poll.question + " • " + poll.totalVotes + " votes.", "small"));
+          (external.polls || []).forEach(poll => {
+            addText(card, "p", "Sondage : " + poll.question + " • " + poll.totalVotes + " votes • " + (poll.source || "Source inconnue"), "small");
+            (poll.options || []).forEach(option => addText(card, "p", "  " + option.label + " : " + (option.percentage == null ? "pourcentage indisponible" : Number(option.percentage).toFixed(1) + "%") + " (" + (option.votes || 0) + " votes)", "small"));
+          });
         } else {
-          addText(card, "p", "Votes communautaires : aucune observation publique correspondante enregistrée.", "small");
+          addText(card, "p", "Votes communautaires : aucune observation publique correspondante enregistrée. Aucun poids appliqué.", "small");
         }
-        addText(card, "p", "Les signaux externes servent ici à mesurer la convergence ou le désaccord ; ils ne modifient pas encore les probabilités internes.", "small");
+        addText(card, "p", voteSummary.note || "Les votes publics ne sont pris en compte que si le sondage correspond exactement au match et au marché.", "small");
       }
       const quality = analysis.dataQuality || {};
       if (quality.scheduleDensity) {
