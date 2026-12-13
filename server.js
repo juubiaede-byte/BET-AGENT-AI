@@ -1,11 +1,13 @@
 const express = require("express");
 const cors = require("cors");
 const registerIntelligence = require("./intelligence");
+const { registerWebPredictionCollectors } = require("./web-prediction-collectors");
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "100kb" }));
 registerIntelligence(app);
+registerWebPredictionCollectors(app);
 
 const PORT = process.env.PORT || 3000;
 
@@ -1146,46 +1148,85 @@ try {
 
 app.get("/api/fixtures", async (req, res) => {
 try {
-await scheduledCleanup();
+  await scheduledCleanup();
+  const now = new Date();
+  const end = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+  const dateFrom = now.toISOString().slice(0, 10);
+  const dateTo = end.toISOString().slice(0, 10);
 
-const now = new Date();  
-const end = new Date(  
-  now.getTime() + 48 * 60 * 60 * 1000  
-);  
+  // Interroger explicitement toutes les compétitions auxquelles le jeton a accès.
+  // Le catalogue est mis en cache 12 heures pour limiter les appels API.
+  let competitionCodes = [];
+  let catalogueWarning = null;
+  try {
+    const catalogue = await footballDataFetch("competitions/", CACHE_CATALOG_MS);
+    competitionCodes = safeArray(catalogue.data.competitions)
+      .map(item => String(item.code || "").trim())
+      .filter(code => /^[A-Z0-9_-]{2,12}$/.test(code));
+    competitionCodes = Array.from(new Set(competitionCodes));
+  } catch (catalogueError) {
+    catalogueWarning = "Catalogue des compétitions indisponible : " + catalogueError.message;
+  }
 
-const dateFrom = now.toISOString().slice(0, 10);  
-const dateTo = end.toISOString().slice(0, 10);  
+  const params = new URLSearchParams({ dateFrom, dateTo });
+  if (competitionCodes.length) params.set("competitions", competitionCodes.join(","));
 
-const result = await footballDataFetch(  
-  `matches?dateFrom=${dateFrom}&dateTo=${dateTo}`  
-);  
+  let result;
+  let queryMode = competitionCodes.length ? "all_accessible_competitions" : "provider_default";
+  try {
+    result = await footballDataFetch("matches?" + params.toString());
+  } catch (filteredError) {
+    if (!competitionCodes.length) throw filteredError;
+    catalogueWarning = (catalogueWarning ? catalogueWarning + " " : "") +
+      "Recherche filtrée indisponible; nouvelle tentative sans filtre de compétitions.";
+    result = await footballDataFetch("matches?dateFrom=" + dateFrom + "&dateTo=" + dateTo);
+    queryMode = "provider_default_fallback";
+  }
 
-const fixtures = safeArray(  
-  result.data.matches  
-).filter(match => {  
-  const kickoff = new Date(match.utcDate);  
+  const rawMatches = safeArray(result.data.matches);
+  const upcomingStatuses = new Set(["SCHEDULED", "TIMED"]);
+  const seen = new Set();
+  const fixtures = rawMatches.filter(match => {
+    const kickoff = new Date(match.utcDate);
+    const status = String(match.status || "").toUpperCase();
+    if (!Number.isFinite(kickoff.getTime()) || kickoff < now || kickoff > end) return false;
+    if (!upcomingStatuses.has(status)) return false;
+    const key = String(match.id || "") || [
+      match.homeTeam && match.homeTeam.name,
+      match.awayTeam && match.awayTeam.name,
+      match.utcDate
+    ].join("|");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => new Date(a.utcDate) - new Date(b.utcDate));
 
-  return (  
-    kickoff >= now &&  
-    kickoff <= end &&  
-    match.status === "SCHEDULED"  
-  );  
-});  
+  const statusCounts = rawMatches.reduce((acc, match) => {
+    const status = String(match.status || "UNKNOWN").toUpperCase();
+    acc[status] = (acc[status] || 0) + 1;
+    return acc;
+  }, {});
 
-res.json({  
-  provider: "Football-Data.org",  
-  results: fixtures.length,  
-  response: fixtures,  
-  windowHours: 48,  
-  cache: result.fromCache,  
-  quotas: await getUsage()  
-});
-
+  res.json({
+    provider: "Football-Data.org",
+    results: fixtures.length,
+    response: fixtures,
+    windowHours: 48,
+    queryMode,
+    competitionsQueried: competitionCodes,
+    competitionsCount: competitionCodes.length,
+    rawResults: rawMatches.length,
+    statusCounts,
+    cache: result.fromCache,
+    warning: catalogueWarning,
+    quotas: await getUsage()
+  });
 } catch (error) {
-res.status(error.status || 500).json({
-error: error.message,
-quotas: await getUsage().catch(() => null)
-});
+  res.status(error.status || 500).json({
+    error: error.message,
+    response: [],
+    quotas: await getUsage().catch(() => null)
+  });
 }
 });
 
