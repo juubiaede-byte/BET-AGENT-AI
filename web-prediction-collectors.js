@@ -9,8 +9,7 @@ const SOURCE_CONFIG = [
     accessMode: "authorized_public_pages",
     pages: [
       { url: "https://accuratepredict.com/football-predictions/today", dayOffset: 0 },
-      { url: "https://accuratepredict.com/football-predictions/tomorrow", dayOffset: 1 },
-      { url: "https://accuratepredict.com/football-predictions/results", dayOffset: null, pageType: "results" }
+      { url: "https://accuratepredict.com/football-predictions/tomorrow", dayOffset: 1 }
     ]
   },
   {
@@ -191,6 +190,7 @@ function parsePrebetone(html, page, observedAt) {
     const confidenceMatch = visible.match(/(\d{1,3})\s*%\s*confidence/i);
     const oddsMatch = visible.match(/@\s*(\d+(?:\.\d+)?)/);
     const dateMatch = visible.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+    const outcomeMatch = visible.match(/\b(won|lost|void|pending)\b/i);
     const key = eventName.toLowerCase() + "|" + (dateMatch ? dateMatch[1] : "") + "|" + (marketMatch ? marketMatch[0] : "");
     if (seen.has(key)) continue;
     seen.add(key);
@@ -209,6 +209,8 @@ function parsePrebetone(html, page, observedAt) {
       sourceUrl: page.url,
       sourceDate: dateMatch ? dateMatch[1] : null,
       selectionVisibility: gated ? "gated" : "not_exposed",
+      pageType: page.pageType || "upcoming",
+      outcome: outcomeMatch ? outcomeMatch[1].toLowerCase() : null,
       extractionConfidence: confidenceMatch && oddsMatch ? 0.72 : 0.45,
       note: "Seuls les champs visibles publiquement sont conservés; la sélection masquée n'est pas devinée.",
       parserVersion: PARSER_VERSION
@@ -377,7 +379,7 @@ async function collectWebPredictions() {
         continue;
       }
       const records = source.name === "AccuratePredict"
-        ? (page.pageType === "results" ? parseAccurateRows(fetched.html, page, observedAt) : parseAccurateRows(fetched.html, page, observedAt))
+        ? parseAccurateRows(fetched.html, page, observedAt)
         : parsePrebetone(fetched.html, page, observedAt);
       const extractionStatus = records.length ? "parsed" : "page_read_no_records";
       try {
