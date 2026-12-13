@@ -68,7 +68,7 @@ a{overflow-wrap:anywhere}
 .basin-map{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:2px;width:100%;max-width:520px;margin:14px auto}.basin-cell{display:block;min-width:0;aspect-ratio:1;border-radius:2px;background:#294238}.basin-home{background:#24865e}.basin-draw{background:#b18d3e}.basin-away{background:#456d9c}.basin-center{outline:2px solid #fff;outline-offset:1px;z-index:1}.basin-legend-swatch.basin-center{background:#fff}.basin-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:10px 0}.basin-legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#c0d4ca}.basin-legend-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}.basin-axis{font-size:11px;color:#91a69d;text-align:center;line-height:1.5}
 
 
-.legacy-manual-analysis{display:none!important}.analysis-action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.analysis-deep-output{margin-top:12px}.analysis-provider-row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.legacy-manual-analysis{display:none!important}.legacy-manual-analysis.is-visible{display:block!important}.analysis-action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.analysis-deep-output{margin-top:12px}.analysis-provider-row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 /* BET AGENT AI — interface moderne responsive */
 :root{
   color-scheme:dark;
@@ -997,7 +997,7 @@ function prepareProviderMatchAnalysis(match) {
   const legacy = document.querySelector(".legacy-manual-analysis");
   if (legacy) {
     legacy.hidden = false;
-    legacy.style.display = "block";
+    legacy.classList.add("is-visible");
   }
   changeAnalysisMode();
   document.getElementById("selected-match").textContent =
