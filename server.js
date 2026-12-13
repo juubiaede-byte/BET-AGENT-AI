@@ -1555,6 +1555,7 @@ const expectedGoals = { home: expectedHome, away: expectedAway };
 const decisionModel = buildDecisionModel({
   expectedGoals,
   bookmakerOdds: Array.isArray(context.bookmakerOdds) ? context.bookmakerOdds : null,
+  requireBookmakerOdds: context.requireBookmakerOdds === true,
   dataQuality: {
     homeMatches: homeHomeForm.length,
     awayMatches: awayAwayForm.length,
