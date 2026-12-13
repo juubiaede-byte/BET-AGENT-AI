@@ -2681,9 +2681,42 @@ async function testProviders(){
   const legacy=[{name:"Football-Data.org",path:"/api/providers/football-data/test"},{name:"Football Charts",path:"/api/providers/football-charts/test"},{name:"TheSportsDB",path:"/api/providers/thesportsdb/test"}];
   try{
     for(const provider of legacy){const row=document.createElement("div");row.className="provider";addText(row,"strong",provider.name);const status=addText(row,"span","Vérification…","small");container.appendChild(row);try{const data=await api(provider.path);status.textContent=data.status==="connected"?"Connecté":"Non connecté";status.className=data.status==="connected"?"success":"error";const count=data.competitionsAvailable??data.leaguesAvailable??data.footballLeaguesAvailable;if(count!==undefined)addText(container,"p",count+" compétition(s)/ligue(s) disponibles","small");}catch(error){status.textContent="Erreur";status.className="error";addText(container,"p",error.message,"small error");}}
-    addText(container,"h3","Hub centralisé — 8 fournisseurs","green");addText(container,"p","Test réel des flux. Les clés restent uniquement côté Cloudflare.","notice");
+    addText(container,"h3","GROUPE 1 — COLLECTE DES MATCHS ET DES DONNÉES","green");
+    addText(container,"p","Ces fournisseurs servent à trouver les rencontres, calendriers et données sportives. Football-Data.org reste actuellement la source utilisée par le parcours principal ; les autres flux sont vérifiés dans le hub mais ne sont pas encore tous raccordés à l'analyse automatique.","notice");
     const hub=await api("/api/providers/football/hub?date="+encodeURIComponent(localDateKey(new Date())));
-    (hub.providers||[]).forEach(p=>{const row=document.createElement("div");row.className="analysis-provider-row";addText(row,"strong",p.provider);const label=p.status==="available"?"Données reçues":p.status==="stale"?"Données anciennes":p.configured===false?"Clé absente":p.status==="error"?"Erreur":"Aucune donnée";addText(row,"span",label,p.status==="available"?"success":p.status==="error"?"error":"small");container.appendChild(row);const roles={"BSD":"Calendrier de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","PitchAPI":"Calendrier de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","Highlightly":"Calendrier de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","GOAL API":"Calendrier de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","Skorbot":"Flux public de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","SportScore":"Flux public de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","Bet Better":"Pronostics publics de comparaison : pas une source de calendrier principale.","PlayerElo":"Notes et classements de joueurs : pas un calendrier de matchs."};addText(container,"p",roles[p.provider]||"Source secondaire du hub ; non intégrée au parcours principal.", "small");if(p.error)addText(container,"p",p.error,"small error");});
+    const providers=hub.providers||[];
+    const collectors=["BSD","PitchAPI","Highlightly","GOAL API","Skorbot","SportScore"];
+    const analysisSources=["Bet Better","PlayerElo"];
+    function renderProviderGroup(title,names,descriptions){
+      addText(container,"h3",title,"green");
+      names.forEach(name=>{
+        const p=providers.find(item=>item.provider===name);
+        const row=document.createElement("div");row.className="analysis-provider-row";
+        addText(row,"strong",name);
+        if(!p){addText(row,"span","Non retourné par le hub","small error");container.appendChild(row);return;}
+        const label=p.status==="available"?"Données reçues":p.status==="stale"?"Données anciennes":p.configured===false?"Clé absente":p.status==="error"?"Erreur":p.status==="empty"?"Aucune donnée":"État inconnu";
+        addText(row,"span",label,p.status==="available"?"success":p.status==="error"?"error":"small");
+        container.appendChild(row);
+        addText(container,"p",descriptions[name]||"Source complémentaire.", "small");
+        if(p.error)addText(container,"p",p.error,"small error");
+      });
+    }
+    renderProviderGroup("Collecteurs du hub",collectors,{
+      "BSD":"Calendrier et événements football.",
+      "PitchAPI":"Calendrier et rencontres par date.",
+      "Highlightly":"Calendrier et données de matchs.",
+      "GOAL API":"Fixtures et rencontres par date.",
+      "Skorbot":"Flux public de matchs et statistiques disponibles.",
+      "SportScore":"Flux public de rencontres."
+    });
+    addText(container,"h3","GROUPE 2 — ANALYSE ET ENRICHISSEMENT","green");
+    addText(container,"p","Ces sources ne sont pas des calendriers principaux : elles apportent des éléments pour comparer ou enrichir une analyse.","notice");
+    renderProviderGroup("Sources complémentaires",analysisSources,{
+      "Bet Better":"Pronostics publics et probabilités de comparaison ; ce n'est pas notre moteur de décision.",
+      "PlayerElo":"Notes et classements de joueurs ; ce n'est pas un calendrier de matchs."
+    });
+    addText(container,"h3","Moteur d'analyse de BET AGENT AI","green");
+    addText(container,"p","Le moteur interne calcule les marchés et probabilités à partir des données actuellement raccordées. Le contrôle IA Groq joue le rôle de superviseur lorsqu'il est disponible. Bet Better et PlayerElo restent des sources d'appui, pas des moteurs qui décident à la place de l'application.","notice");
     addText(container,"p","Collecte du hub : "+(hub.cached?"cache de 10 minutes":"appel réel")+".","small");
   }catch(error){addText(container,"p","Le hub centralisé n'a pas pu être testé : "+error.message,"error");}
   finally{button.disabled=false;loadUsage();}
