@@ -2106,7 +2106,7 @@ async function loadPrimaryDecisions() {
         const summary = document.createElement("summary");
         summary.textContent = "Comparer les marchés calculables (" + candidates.length + ")";
         comparison.appendChild(summary);
-        const eligibleForDisplay = candidates.filter(item => item.line !== 0.5);
+        const eligibleForDisplay = candidates.filter(item => item.primaryEligible !== false);
         eligibleForDisplay.slice(0, 12).forEach(item => {
           addText(comparison, "p", (item.label || (item.market + " — " + item.selection)) +
             " • " + item.probability + "%", "small");
