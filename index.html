@@ -581,6 +581,20 @@ body.locked header,body.locked main,body.locked nav{
 </div>
 
 <div class="card">
+<h3>Pourquoi Football-Data.org est-il le seul appelé dans l'analyse automatique ?</h3>
+<p class="notice"><strong>Cause actuelle :</strong> le calendrier principal <code>/api/fixtures</code> et l'analyse automatique <code>/api/analyze/batch</code> utilisent le format et les identifiants Football-Data.org. Les autres fournisseurs sont enregistrés dans le hub centralisé, mais ce hub n'est pas encore intégré à ce parcours principal.</p>
+<p><strong>Rôle des autres sources :</strong></p>
+<ul>
+<li><strong>BSD, PitchAPI, Highlightly et GOAL API :</strong> calendriers et rencontres, actuellement collectés par le hub uniquement.</li>
+<li><strong>Skorbot et SportScore :</strong> flux publics de matchs, actuellement collectés par le hub uniquement.</li>
+<li><strong>Bet Better :</strong> pronostics publics, utilisés comme éléments de comparaison, pas comme calendrier principal.</li>
+<li><strong>PlayerElo :</strong> données et évaluations de joueurs, pas un calendrier de matchs.</li>
+</ul>
+<p class="small">Le bouton « Tester les fournisseurs » lance une collecte réelle du hub (ou relit son cache de 10 minutes). Un fournisseur peut être connecté sans être utilisé par l'analyse automatique. La présence d'une clé ne prouve pas que son flux fonctionne.</p>
+<p class="notice">Pour le moment, les données du hub ne modifient pas les probabilités ni la décision principale. Leur intégration au moteur d'analyse nécessite une étape dédiée de rapprochement des matchs, de contrôle des horaires et de validation des données.</p>
+</div>
+
+<div class="card">
 <h3>Quotas API</h3>
 <button class="secondary" onclick="loadUsage()">Actualiser les quotas</button>
 <div id="usage-details" class="notice">Chargement...</div>
@@ -2669,7 +2683,7 @@ async function testProviders(){
     for(const provider of legacy){const row=document.createElement("div");row.className="provider";addText(row,"strong",provider.name);const status=addText(row,"span","Vérification…","small");container.appendChild(row);try{const data=await api(provider.path);status.textContent=data.status==="connected"?"Connecté":"Non connecté";status.className=data.status==="connected"?"success":"error";const count=data.competitionsAvailable??data.leaguesAvailable??data.footballLeaguesAvailable;if(count!==undefined)addText(container,"p",count+" compétition(s)/ligue(s) disponibles","small");}catch(error){status.textContent="Erreur";status.className="error";addText(container,"p",error.message,"small error");}}
     addText(container,"h3","Hub centralisé — 8 fournisseurs","green");addText(container,"p","Test réel des flux. Les clés restent uniquement côté Cloudflare.","notice");
     const hub=await api("/api/providers/football/hub?date="+encodeURIComponent(localDateKey(new Date())));
-    (hub.providers||[]).forEach(p=>{const row=document.createElement("div");row.className="analysis-provider-row";addText(row,"strong",p.provider);const label=p.status==="available"?"Données reçues":p.status==="stale"?"Données anciennes":p.configured===false?"Clé absente":p.status==="error"?"Erreur":"Aucune donnée";addText(row,"span",label,p.status==="available"?"success":p.status==="error"?"error":"small");container.appendChild(row);if(p.error)addText(container,"p",p.error,"small error");if(p.provider==="PlayerElo")addText(container,"p","Source de notes/classement de joueurs ; ce n'est pas un flux de calendrier.","small");});
+    (hub.providers||[]).forEach(p=>{const row=document.createElement("div");row.className="analysis-provider-row";addText(row,"strong",p.provider);const label=p.status==="available"?"Données reçues":p.status==="stale"?"Données anciennes":p.configured===false?"Clé absente":p.status==="error"?"Erreur":"Aucune donnée";addText(row,"span",label,p.status==="available"?"success":p.status==="error"?"error":"small");container.appendChild(row);const roles={"BSD":"Calendrier de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","PitchAPI":"Calendrier de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","Highlightly":"Calendrier de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","GOAL API":"Calendrier de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","Skorbot":"Flux public de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","SportScore":"Flux public de matchs : hub uniquement, pas encore intégré à l'analyse automatique.","Bet Better":"Pronostics publics de comparaison : pas une source de calendrier principale.","PlayerElo":"Notes et classements de joueurs : pas un calendrier de matchs."};addText(container,"p",roles[p.provider]||"Source secondaire du hub ; non intégrée au parcours principal.", "small");if(p.error)addText(container,"p",p.error,"small error");});
     addText(container,"p","Collecte du hub : "+(hub.cached?"cache de 10 minutes":"appel réel")+".","small");
   }catch(error){addText(container,"p","Le hub centralisé n'a pas pu être testé : "+error.message,"error");}
   finally{button.disabled=false;loadUsage();}
