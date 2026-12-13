@@ -18,6 +18,7 @@ assert.ok(has("TOTAL_GOALS", "UNDER_1.5"));
 assert.ok(has("TOTAL_GOALS", "OVER_2.5"));
 assert.ok(has("DOUBLE_CHANCE", "1X"));
 assert.ok(has("DNB", "HOME"));
+assert.ok(valid.candidates.some(item => item.market.startsWith("ASIAN_HANDICAP_HOME_") && item.selection === "HOME"));
 assert.ok(has("TEAM_GOALS_HOME", "OVER_1.5"));
 assert.ok(has("TEAM_GOALS_HOME", "UNDER_1.5"));
 assert.ok(has("TEAM_GOALS_AWAY", "OVER_1.5"));
@@ -25,6 +26,8 @@ assert.ok(has("TEAM_GOALS_AWAY", "UNDER_1.5"));
 assert.ok(has("BTTS", "YES"));
 assert.ok(has("BTTS", "NO"));
 assert.ok(valid.unavailableMarkets.some(item => item.market === "CORNERS_TOTAL"));
+assert.ok(valid.unavailableMarkets.some(item => item.market === "CORNERS_FIRST_HALF"));
+assert.ok(valid.unavailableMarkets.some(item => item.market === "PLAYER_CARD"));
 assert.ok(valid.unavailableMarkets.some(item => item.market === "HALF_TIME_RESULT"));
 
 for (const candidate of valid.candidates) {
@@ -35,7 +38,7 @@ for (const candidate of valid.candidates) {
 if (valid.decision.status === "recommended") {
   const pick = valid.decision.recommendation;
   assert.ok(pick.probability >= 65 && pick.probability <= 90);
-  assert.notEqual(pick.line, 0.5, "A 0.5 line must never be selected as the primary prediction.");
+  assert.notEqual(pick.primaryEligible, false, "A forbidden market must never be selected as the primary prediction.");
   assert.notEqual(pick.selection, "OVER_0.5");
   assert.notEqual(pick.selection, "UNDER_0.5");
   assert.ok(valid.candidates.some(item =>
