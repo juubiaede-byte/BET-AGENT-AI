@@ -642,7 +642,7 @@ async function analyzeAllMatches(){
    if(data.rateLimited){output.textContent="Limite API temporaire : reprise dans 60 secondes...";await new Promise(r=>window.setTimeout(r,60000));}
    if(data.nextIndex<=offset){if(++stalls>=3)throw new Error("Le serveur ne progresse plus. Les analyses déjà enregistrées sont conservées.");}
    else{stalls=0;offset=data.nextIndex;}
-   if(offset<all.length&&!data.rateLimited){output.textContent="Pause de protection des quotas...";await new Promise(r=>window.setTimeout(r,25000));}
+   if(offset<all.length&&!data.rateLimited){output.textContent="Pause de protection des quotas...";await new Promise(r=>window.setTimeout(r,40000));}
   }
   output.textContent="Terminé : "+analyzed+" analysé(s), "+existing+" déjà enregistré(s), "+failed.length+" échec(s). Consulte l'espace Pronostics.";
   if(failed.length){const d=document.createElement("details"),sum=document.createElement("summary");sum.textContent="Voir les rencontres non analysées";d.appendChild(sum);failed.forEach(x=>addText(d,"p",(x.home||"Équipe inconnue")+" - "+(x.away||"Équipe inconnue")+" : "+x.error,"small"));output.appendChild(d);}
