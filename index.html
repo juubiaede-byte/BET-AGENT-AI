@@ -2135,10 +2135,204 @@ async function runDeepAnalysis(row,output){
   }catch(error){output.replaceChildren();addText(output,"p","Approfondissement incomplet : "+error.message,"error");}
 }
 
-async function loadPrimaryDecisions(){
-  const container=document.getElementById("primary-decisions-list");if(!container)return;container.textContent="Chargement des décisions principales...";
-  try{const data=await api("/api/analyses");container.replaceChildren();const rows=(data.analyses||[]).slice(0,12);if(!rows.length){addText(container,"p","Aucune analyse récente.","notice");return;}rows.forEach(row=>renderDecisionCard(row,container,true));}
-  catch(error){container.textContent="Impossible de charger les décisions : "+error.message;}
+async function loadPrimaryDecisions() {
+  const container = document.getElementById("primary-decisions-list");
+  if (!container) return;
+  container.textContent = "Chargement des décisions principales...";
+  try {
+    const data = await api("/api/analyses");
+    const rows = (data.analyses || []).slice(0, 12);
+    container.replaceChildren();
+    if (!rows.length) {
+      addText(container, "p", "Aucune analyse récente.", "notice");
+      return;
+    }
+    rows.forEach(row => {
+      const analysis = row.analysis || {};
+      const decision = analysis.decision || {};
+      const probs = analysis.marketProbabilities || analysis.probabilities || {};
+      const card = document.createElement("div");
+      card.className = "prediction";
+      addText(card, "h3", (row.home_team || "Domicile") + " — " + (row.away_team || "Extérieur"));
+      addText(card, "p", "Coup d'envoi : " + formatDate(row.match_start), "small");
+      if (decision.status === "recommended" && decision.recommendation) {
+        const pick = decision.recommendation;
+        addText(card, "p", "Sélection principale : " + (pick.label || (pick.market + " — " + pick.selection)), "success");
+        addText(card, "p", "Probabilité estimée : " + pick.probability + "% • Confiance : " + (decision.confidence || "non évaluée"), "notice");
+      } else {
+        addText(
+          card,
+          "p",
+          "Aucun pronostic validé : les seuils de preuve ou la taille minimale de l'échantillon ne sont pas atteints. Aucune sélection n'est proposée pour ce match.",
+          "notice"
+        );
+      }
+      if (
+        Number.isFinite(Number(probs.homeWin)) &&
+        Number.isFinite(Number(probs.draw)) &&
+        Number.isFinite(Number(probs.awayWin))
+      ) {
+        addText(
+          card,
+          "p",
+          "Distribution statistique 1X2 indicative (non validée, pas une sélection) : domicile " +
+            probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%",
+          "small"
+        );
+      }
+      const candidates = Array.isArray(analysis.marketCandidates) ? analysis.marketCandidates : [];
+      if (candidates.length) {
+        const comparison = document.createElement("details");
+        comparison.className = "card";
+        const summary = document.createElement("summary");
+        summary.textContent = "Comparer les marchés calculables (" + candidates.length + ")";
+        comparison.appendChild(summary);
+        const eligibleForDisplay = candidates.filter(item => item.primaryEligible !== false);
+        eligibleForDisplay.slice(0, 12).forEach(item => {
+          addText(comparison, "p", (item.label || (item.market + " — " + item.selection)) +
+            " • " + item.probability + "%", "small");
+        });
+        addText(comparison, "p", "Les marchés à 0,5 but sont exclus de la sélection principale. Les cotes bookmaker ne sont pas rapprochées : la value bet n'est pas évaluée.", "small");
+        if (Array.isArray(analysis.unavailableMarkets) && analysis.unavailableMarkets.length) {
+          const unavailable = document.createElement("details");
+          const unavailableSummary = document.createElement("summary");
+          unavailableSummary.textContent = "Marchés non calculés faute de données (" + analysis.unavailableMarkets.length + ")";
+          unavailable.appendChild(unavailableSummary);
+          analysis.unavailableMarkets.slice(0, 12).forEach(item => {
+            addText(unavailable, "p", item.market + " : " + item.note, "small");
+          });
+          comparison.appendChild(unavailable);
+        }
+        card.appendChild(comparison);
+      }
+      const matchStats = analysis.matchStatistics || {};
+      const statLabels = {
+        corners: "corners",
+        shots: "tirs",
+        shotsOnTarget: "tirs cadrés",
+        fouls: "fautes",
+        yellowCards: "cartons jaunes",
+        redCards: "cartons rouges"
+      };
+      const statParts = Object.entries(statLabels)
+        .filter(([key]) => {
+          const metric = matchStats.metrics?.[key];
+          return metric?.status === "available" &&
+            Number.isFinite(Number(metric.expectedTotal));
+        })
+        .map(([key, label]) => {
+          const metric = matchStats.metrics[key];
+          return label + " ≈ " + metric.expectedTotal +
+            " (dom. " + metric.homeAverage + ", n=" + metric.homeSample +
+            " ; ext. " + metric.awayAverage + ", n=" + metric.awaySample + ")";
+        });
+      if (statParts.length) {
+        addText(
+          card,
+          "p",
+          "Contexte statistique historique descriptif (moyennes, pas des pronostics ni des probabilités) : " +
+            statParts.join(" • "),
+          "small"
+        );
+        const statsSourceLink = document.createElement("a");
+        statsSourceLink.href = matchStats.sourceUrl || "https://github.com/oladeeayo/open-matchday";
+        statsSourceLink.target = "_blank";
+        statsSourceLink.rel = "noopener noreferrer";
+        statsSourceLink.textContent = "Source : open-matchday (données et attribution)";
+        card.appendChild(statsSourceLink);
+        addText(
+          card,
+          "p",
+          "Restriction de la source : usage informatif non commercial uniquement. Ne pas redistribuer ces données ni les intégrer à un service payant/commercial sans autorisation des ayants droit et vérification des conditions des fournisseurs d'origine.",
+          "small"
+        );
+      } else if (matchStats.status && !["unsupported_competition", "unavailable"].includes(matchStats.status)) {
+        addText(card, "p", "Statistiques historiques : échantillon insuffisant. Aucune moyenne exploitable n'est affichée.", "small");
+      }
+      const contextual = analysis.contextualAnalysis || {};
+      const evidence = contextual.evidence || {};
+      if (evidence.standings) {
+        const standing = evidence.standings;
+        addText(card, "p", standing.used
+          ? "Classement : domicile " + standing.homePosition + "e (" + standing.homePointsPerGame + " pts/match) • extérieur " + standing.awayPosition + "e (" + standing.awayPointsPerGame + " pts/match)"
+          : "Classement : indisponible ou incomplet.", "small");
+      }
+      if (evidence.headToHead) {
+        const h2h = evidence.headToHead;
+        addText(card, "p", h2h.used
+          ? "Confrontations directes : " + h2h.sample + " matchs récents exploités."
+          : "Confrontations directes : échantillon insuffisant (" + h2h.sample + " match(s)).", "small");
+      }
+      if (evidence.rest) {
+        const rest = evidence.rest;
+        addText(card, "p", rest.used
+          ? "Repos : domicile " + rest.homeDays + " jours • extérieur " + rest.awayDays + " jours."
+          : "Repos : donnée indisponible.", "small");
+      }
+      const news = analysis.newsEvidence || {};
+      if (news.status) {
+        const signals = Array.isArray(news.observations) ? news.observations : [];
+        addText(card, "p", "Actualités d'équipe : " + signals.length + " signal(aux) documentaire(s) • " + (analysis.newsResearch?.searches || []).length + " recherches ciblées.", "small");
+        if (!signals.length) {
+          addText(card, "p", "Aucun signal de presse pertinent trouvé dans la fenêtre analysée ; cela ne prouve pas l'absence de blessés.", "small");
+        }
+        signals.slice(0, 6).forEach(item => {
+          addText(card, "p", item.label + " • " + item.teams.map(team => team === "home" ? "Domicile" : "Extérieur").join(" / ") + " : " + item.title, "small");
+          addText(card, "p", item.source + " • " + formatDate(item.publishedAt) + " • À vérifier", "small");
+          if (item.url && /^https:\/\//i.test(item.url)) {
+            const link = document.createElement("a");
+            link.href = item.url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = "Consulter la source";
+            card.appendChild(link);
+          }
+        });
+        addText(card, "p", "Attention : les articles sont des indices de presse non confirmés. Aucune absence ou composition n'est considérée officielle et ces signaux ne modifient pas seuls les probabilités.", "small");
+      }
+      const external = analysis.externalEvidence || {};
+      if (external.status) {
+        addText(card, "p", "Sources externes : " + (external.observations || []).length + " observation(s) • " + (external.independentSourceCount || 0) + " source(s) indépendante(s) • " + (external.consensus || []).length + " consensus multi-sources.", "small");
+        if (external.status === "no_matching_public_observations") {
+          addText(card, "p", "Aucun pronostic externe public correspondant n'a été enregistré.", "small");
+        }
+        (external.observations || []).slice(0, 4).forEach(item => {
+          addText(card, "p", "Source " + item.source + " : " + item.market + " " + item.selection +
+            (item.probability == null ? "" : " • " + item.probability + "%") +
+            (item.odds == null ? "" : " • cote " + item.odds), "small");
+        });
+        (external.consensus || []).slice(0, 3).forEach(item => {
+          addText(card, "p", "Convergence externe : " + item.market + " " + item.selection + " • " + item.independentSources + " sources" + (item.probabilityMean == null ? "" : " • moyenne " + item.probabilityMean + "%"), "small");
+        });
+        if ((external.polls || []).length) {
+          (external.polls || []).slice(0, 2).forEach(poll => addText(card, "p", "Vote public : " + poll.question + " • " + poll.totalVotes + " votes.", "small"));
+        } else {
+          addText(card, "p", "Votes communautaires : aucune observation publique correspondante enregistrée.", "small");
+        }
+        addText(card, "p", "Les signaux externes servent ici à mesurer la convergence ou le désaccord ; ils ne modifient pas encore les probabilités internes.", "small");
+      }
+      const quality = analysis.dataQuality || {};
+      if (quality.scheduleDensity) {
+        const density = quality.scheduleDensity;
+        addText(card, "p", "Calendrier 7 jours : domicile " + density.home7d + " match(s) • extérieur " + density.away7d + " match(s).", "small");
+      }
+      (decision.limitations || []).slice(0, 3).forEach(item => addText(card, "p", "Limite : " + item, "small"));
+      const actionRow = document.createElement("div");
+      actionRow.className = "analysis-action-row";
+      const deepButton = document.createElement("button");
+      deepButton.className = "secondary";
+      deepButton.textContent = "Approfondir cette analyse";
+      const deepOutput = document.createElement("div");
+      deepOutput.className = "analysis-deep-output";
+      deepButton.addEventListener("click", () => runDeepAnalysis(row, deepOutput));
+      actionRow.appendChild(deepButton);
+      card.appendChild(actionRow);
+      card.appendChild(deepOutput);
+      container.appendChild(card);
+    });
+  } catch (error) {
+    container.textContent = "Décisions indisponibles : " + error.message;
+  }
 }
 
 async function loadPredictions() {
