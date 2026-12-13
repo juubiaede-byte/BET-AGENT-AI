@@ -979,7 +979,7 @@ async function collectMatchesByDate() {
   const status = document.getElementById("manual-collection-status");
   const results = document.getElementById("manual-collection-results");
   const date = String(dateInput?.value || "").trim();
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     status.textContent = "Choisis une date valide.";
     status.className = "notice error";
     return;
