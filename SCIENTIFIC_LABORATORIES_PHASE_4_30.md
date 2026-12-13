@@ -11,6 +11,7 @@ Cette branche est empilée sur `feature/outcome-basin-atlas-laboratory` (PR #6).
 - `data-quality-audit.js` : audit en lecture seule des identifiants, dates, probabilités, statuts, scores et clés de prédiction.
 - `monte-carlo-engine.js` : simulation de scores par Poisson indépendant, 10 000 tirages par défaut, générateur pseudo-aléatoire à graine reproductible.
 - `discovery-research-engine.js` : statistiques robustes descriptives (médiane/MAD), observations atypiques, scénarios contrefactuels et hypothèses explicitement à valider.
+- `research-priority-engine.js` : indice de priorité d'examen fondé sur la taille d'échantillon, la stabilité et l'accord descriptif ; il ne recommande aucun pari.
 
 ### Routes ajoutées
 
@@ -56,7 +57,7 @@ Les trois routes sont en lecture seule et utilisent les tables déjà présentes
 | 23 Interactions | Diagnostic limité aux champs disponibles |
 | 24 Scénarios alternatifs | Chocs contrefactuels descriptifs ajoutés |
 | 25 Hypothèses | Génération exploratoire ajoutée |
-| 26 Classement d'opportunités | Non activé |
+| 26 Classement d'opportunités | Priorité de recherche descriptive ajoutée ; aucun classement de rentabilité ni conseil de pari |
 | 27 Surveillance live | Fonction existante, recalcul live à distinguer des prévisions pré-match |
 | 28 Pronostics publics | Ingestion existante à vérifier source par source et légalement |
 | 29 Tableau scientifique | API d'évaluation ajoutée, autres marchés à compléter |
