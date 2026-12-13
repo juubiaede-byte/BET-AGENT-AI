@@ -792,8 +792,8 @@ return decodeXml(value)
 
 function getXmlTag(block, tag) {
 const expression = new RegExp(
-<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>,
-"i"
+  "<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + tag + ">",
+  "i"
 );
 
 const match = block.match(expression);
@@ -802,7 +802,7 @@ return match ? cleanText(match[1]) : "";
 
 function parseGoogleNewsRSS(xml) {
 const blocks =
-xml.match(/<item\b[^>]>[\s\S]?</item>/gi) || [];
+xml.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
 
 return blocks.map(block => {
 const title = getXmlTag(block, "title");
@@ -811,22 +811,21 @@ const published = getXmlTag(block, "pubDate");
 const description = getXmlTag(block, "description");
 const source = getXmlTag(block, "source");
 
-const timestamp = Date.parse(published);  
+const timestamp = Date.parse(published);
 
-return {  
-  title,  
-  link,  
-  source: source || "Source non précisée",  
-  publishedAt: Number.isFinite(timestamp)  
-    ? new Date(timestamp).toISOString()  
-    : null,  
-  description: description.slice(0, 700)  
+return {
+  title,
+  link,
+  source: source || "Source non précisée",
+  publishedAt: Number.isFinite(timestamp)
+    ? new Date(timestamp).toISOString()
+    : null,
+  description: description.slice(0, 700)
 };
-
 }).filter(item =>
 item.title &&
 item.link &&
-/^https://news.google.com//i.test(item.link)
+/^https:\/\/news\.google\.com\//i.test(item.link)
 );
 }
 
