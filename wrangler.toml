@@ -13,5 +13,4 @@ enabled = true
 crons = ["*/15 * * * *"]
 
 # Preview-only configuration. Do not bind production data stores here.
-[previews.vars]
-ENVIRONMENT = "preview"
+previews = { vars = { ENVIRONMENT = "preview" } }
