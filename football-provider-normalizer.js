@@ -28,9 +28,9 @@ function parseEventName(value) {
 }
 function kickoffValue(item) {
   const raw = firstValue([
-    nested(item, ["utcDate"]), nested(item, ["kickoff"]), nested(item, ["kickoff_time"]),
-    nested(item, ["start_time"]), nested(item, ["event_start"]), nested(item, ["match_date"]),
-    nested(item, ["fixture.date"]), nested(item, ["date_time"]), nested(item, ["datetime"]),
+    nested(item, ["utcDate"]), nested(item, ["kickoffUtc"]), nested(item, ["kickoff"]), nested(item, ["kickoff_time"]),
+    nested(item, ["time_utc"]), nested(item, ["start_time"]), nested(item, ["event_start"]), nested(item, ["event_date"]),
+    nested(item, ["match_date"]), nested(item, ["fixture.date"]), nested(item, ["date_time"]), nested(item, ["datetime"]),
     nested(item, ["scheduled_at"]), nested(item, ["timestamp"]), nested(item, ["date"])
   ]);
   if (raw === null || /^\d{4}-\d{2}-\d{2}$/.test(String(raw))) return null;
@@ -61,10 +61,12 @@ function candidateFrom(item, provider) {
     teamName(item.competition), teamName(item.league), item.competition_name, item.league_name,
     nested(item, ["tournament.name"]), nested(item, ["competition.name"])
   ]);
-  const status = firstValue([item.status, item.state, item.match_status, nested(item, ["fixture.status.short"])]);
+  const status = firstValue([item.status, nested(item, ["state.description"]), item.state, item.match_status, nested(item, ["fixture.status.short"])]);
+  const currentScore = firstValue([nested(item, ["state.score.current"]), nested(item, ["score.current"])]);
+  const scoreParts = typeof currentScore === "string" ? currentScore.match(/^(\\d+)\\s*[-:]\\s*(\\d+)$/) : null;
   const score = {
-    home: firstValue([nested(item, ["score.fullTime.home"]), nested(item, ["score.home"]), item.home_score, item.homeScore]),
-    away: firstValue([nested(item, ["score.fullTime.away"]), nested(item, ["score.away"]), item.away_score, item.awayScore])
+    home: firstValue([nested(item, ["score.fullTime.home"]), nested(item, ["score.home"]), item.home_score, item.homeScore, scoreParts ? Number(scoreParts[1]) : null]),
+    away: firstValue([nested(item, ["score.fullTime.away"]), nested(item, ["score.away"]), item.away_score, item.awayScore, scoreParts ? Number(scoreParts[2]) : null])
   };
   const evidence = {};
   for (const key of ["predictions", "prediction", "probabilities", "markets", "odds", "stats", "statistics", "lineups", "expectedGoals", "xg"]) {
