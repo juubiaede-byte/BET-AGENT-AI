@@ -1,5 +1,7 @@
 "use strict";
 
+const { normalizeProviderMatches } = require("./football-provider-normalizer");
+
 // Central, server-side provider hub. No provider key is ever returned to clients.
 // Collection is explicit and cached to protect free quotas.
 const CACHE_TTL_MS = 10 * 60 * 1000;
@@ -155,41 +157,91 @@ async function collectOne(name, date) {
   return resultShape(name, false, null, "Fournisseur non reconnu.", false);
 }
 
-function registerFootballProviderHub(app) {
-  app.get("/api/providers/football/hub", async (req, res) => {
-    const date = String(req.query.date || new Date().toISOString().slice(0, 10));
-    if (!validDate(date)) return res.status(400).json({ error: "Date invalide. Format attendu : YYYY-MM-DD." });
+function registerFootballProviderHub(app, cacheStore = {}) {
+  const inFlight = new Map();
+
+  async function collectDate(date) {
     const cacheKey = "hub:" + date;
     const existing = cache.get(cacheKey);
     if (existing && Date.now() - existing.time < CACHE_TTL_MS) {
-      return res.json({
-        date,
-        cached: true,
-        cacheTtlMs: CACHE_TTL_MS,
-        providers: existing.value.map(item => ({ ...item, cached: true }))
-      });
+      return { ...existing.value, cached: true, providers: existing.value.providers.map(item => ({ ...item, cached: true })) };
     }
-    const names = [...Object.keys(KEYED), ...Object.keys(PUBLIC), "Bet Better"];
-    const settled = await Promise.all(names.map(async name => {
-      try { return await collectOne(name, date); }
-      catch (error) {
-        return resultShape(name, Boolean(KEYED[name] ? process.env[KEYED[name].env] : true), null, String(error.message || error).slice(0, 240), false);
+    if (inFlight.has(cacheKey)) return inFlight.get(cacheKey);
+
+    const task = (async () => {
+      if (typeof cacheStore.getCache === "function") {
+        try {
+          const saved = await cacheStore.getCache("football-provider-hub:" + date);
+          if (saved && Array.isArray(saved.providers) && Array.isArray(saved.normalizedMatches?.matches)) {
+            cache.set(cacheKey, { time: Date.now(), value: saved });
+            return { ...saved, cached: true, providers: saved.providers.map(item => ({ ...item, cached: true })) };
+          }
+        } catch (error) {
+          console.warn("Football provider persistent cache read:", error.message);
+        }
       }
-    }));
-    const providers = settled.map(item => ({
-      ...item,
-      // Preserve valid JSON objects while bounding the response size.
-      data: item.data == null ? null : boundedPreview(item.data)
-    }));
-    cache.set(cacheKey, { time: Date.now(), value: providers });
-    res.json({
-      date,
-      cached: false,
-      cacheTtlMs: CACHE_TTL_MS,
-      policy: "Collecte à la demande, cache 10 minutes, aucune clé transmise au navigateur.",
-      attribution: ["Bet Better (CC BY 4.0)", "SportScore (Powered by SportScore)"],
-      providers
-    });
+      const names = [...Object.keys(KEYED), ...Object.keys(PUBLIC), "Bet Better"];
+      const settled = await Promise.all(names.map(async name => {
+        try { return await collectOne(name, date); }
+        catch (error) {
+          return resultShape(name, Boolean(KEYED[name] ? process.env[KEYED[name].env] : true), null, String(error.message || error).slice(0, 240), false);
+        }
+      }));
+      const providers = settled.map(item => ({
+        ...item,
+        data: item.data == null ? null : boundedPreview(item.data)
+      }));
+      const normalizedMatches = normalizeProviderMatches(providers, date);
+      const value = {
+        date,
+        cached: false,
+        cacheTtlMs: CACHE_TTL_MS,
+        policy: "Collecte à la demande, cache 10 minutes, aucune clé transmise au navigateur. Les matchs ne sont regroupés que si les équipes et le coup d envoi concordent à ±3 heures.",
+        attribution: ["Bet Better (CC BY 4.0)", "SportScore (Powered by SportScore)"],
+        providers,
+        normalizedMatches
+      };
+      cache.set(cacheKey, { time: Date.now(), value });
+      if (typeof cacheStore.setCache === "function") {
+        try { await cacheStore.setCache("football-provider-hub:" + date, "football-provider-hub", value, CACHE_TTL_MS); }
+        catch (error) { console.warn("Football provider persistent cache write:", error.message); }
+      }
+      return value;
+    })();
+    inFlight.set(cacheKey, task);
+    try { return await task; }
+    finally { inFlight.delete(cacheKey); }
+  }
+  app.get("/api/providers/football/hub", async (req, res) => {
+    const date = String(req.query.date || new Date().toISOString().slice(0, 10));
+    if (!validDate(date)) return res.status(400).json({ error: "Date invalide. Format attendu : YYYY-MM-DD." });
+    try {
+      const result = await collectDate(date);
+      return res.json(result);
+    } catch (error) {
+      return res.status(502).json({ error: "Collecte des fournisseurs indisponible.", detail: String(error.message || error).slice(0, 200) });
+    }
+  });
+
+  app.get("/api/providers/football/matches", async (req, res) => {
+    const date = String(req.query.date || new Date().toISOString().slice(0, 10));
+    if (!validDate(date)) return res.status(400).json({ error: "Date invalide. Format attendu : YYYY-MM-DD." });
+    try {
+      const result = await collectDate(date);
+      return res.json({
+        date: result.date,
+        cached: result.cached,
+        count: result.normalizedMatches.count,
+        matchedAcrossProviders: result.normalizedMatches.matchedAcrossProviders,
+        matches: result.normalizedMatches.matches,
+        providerStatus: result.providers.map(item => ({
+          provider: item.provider, status: item.status, configured: item.configured,
+          collectedAt: item.collectedAt, freshness: item.freshness, error: item.error
+        }))
+      });
+    } catch (error) {
+      return res.status(502).json({ error: "Liste des matchs fournisseurs indisponible.", detail: String(error.message || error).slice(0, 200) });
+    }
   });
 
   app.get("/api/providers/football/hub/status", (req, res) => {
