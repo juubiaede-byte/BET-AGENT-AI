@@ -217,7 +217,7 @@ function registerFootballProviderHub(app, cacheStore = {}) {
         date,
         cached: false,
         cacheTtlMs: effectiveCacheTtlMs,
-        policy: "Collecte à la demande, cache 10 minutes, aucune clé transmise au navigateur. Les matchs ne sont regroupés que si les équipes et le coup d envoi concordent à ±3 heures.",
+        policy: "Collecte à la demande, cache conservé jusqu à 3 heures après le dernier coup d envoi connu, aucune clé transmise au navigateur. Les matchs ne sont regroupés que si les équipes et le coup d envoi concordent à ±3 heures.",
         attribution: ["Bet Better (CC BY 4.0)", "SportScore (Powered by SportScore)"],
         providers,
         normalizedMatches
