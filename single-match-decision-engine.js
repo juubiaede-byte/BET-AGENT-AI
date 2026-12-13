@@ -338,7 +338,7 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
   return {
     status: "calculated",
     probabilities,
-    candidates,
+    candidates: oddsAvailable ? oddsAware.candidates : candidates,
     unavailableMarkets,
     decision: {
       status: oddsEligible ? "recommended" : "no_reliable_pick",
