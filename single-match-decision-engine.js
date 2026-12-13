@@ -319,6 +319,12 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     label: best.label,
     primaryEligible: best.primaryEligible,
     odds: best.odds,
+    bookmaker: best.bookmaker,
+    observedAt: best.observedAt,
+    oddsSource: best.source,
+    impliedProbability: best.impliedProbability,
+    edgePercentagePoints: best.edgePercentagePoints,
+    expectedReturnPercent: best.expectedReturnPercent,
     valueAssessment: best.valueAssessment
   } : null;
 
@@ -340,9 +346,9 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     decision: {
       status: oddsEligible ? "recommended" : "no_reliable_pick",
       recommendation,
-      strongestScenario: best ? {
+      strongestScenario: oddsEligible && best ? {
         market: best.market, selection: best.selection, line: best.line,
-        probability: best.probability, label: best.label
+        probability: best.probability, odds: best.odds, label: best.label
       } : null,
       minimumProbability,
       maximumProbability,
