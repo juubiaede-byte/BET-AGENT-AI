@@ -68,11 +68,12 @@ function applyOddsToCandidates(candidates, oddsRows) {
 
 function chooseOddsAwareDecision(candidates, options = {}) {
   const minimumProbability = Number.isFinite(Number(options.minimumProbability)) ? Number(options.minimumProbability) : 0;
+  const maximumProbability = Number.isFinite(Number(options.maximumProbability)) ? Number(options.maximumProbability) : 100;
   const enriched = applyOddsToCandidates(candidates, options.odds || []);
   const eligible = enriched.filter(candidate =>
     candidate.primaryEligible !== false &&
     Number(candidate.probability) >= minimumProbability &&
-    Number(candidate.probability) <= 100 &&
+    Number(candidate.probability) <= maximumProbability &&
     Number(candidate.odds) >= MIN_PRIMARY_ODDS
   );
   // Les cotes ne classent pas les pronostics : elles ne servent qu'au filtre 1,20.
