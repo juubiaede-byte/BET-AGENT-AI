@@ -12,6 +12,7 @@ const { auditDataQuality } = require("./data-quality-audit");
 const { runMonteCarlo } = require("./monte-carlo-engine");
 const { buildDiscoveryResearch } = require("./discovery-research-engine");
 const { buildResearchPriority } = require("./research-priority-engine");
+const { buildDecisionModel } = require("./single-match-decision-engine");
 
 const app = express();
 app.use(cors());
@@ -1287,7 +1288,7 @@ ga: Number(match.ga)
 }));
 }
 
-function analyzeMatch(home, away) {
+function analyzeMatch(home, away, context = {}) {
 const homeHomeForm = validateForm(
 home.homeForm || home.form,
 "Forme domicile",
@@ -1362,6 +1363,24 @@ if (h > a) homeWin += p;
 
 
 const expectedGoals = { home: expectedHome, away: expectedAway };
+const decisionModel = buildDecisionModel({
+  expectedGoals,
+  dataQuality: {
+    homeMatches: homeHomeForm.length,
+    awayMatches: awayAwayForm.length,
+    homeVenueConfirmed: context.homeVenueConfirmed === true,
+    awayVenueConfirmed: context.awayVenueConfirmed === true
+  }
+});
+if (decisionModel.probabilities) {
+  homeWin = decisionModel.probabilities.homeWin / 100;
+  draw = decisionModel.probabilities.draw / 100;
+  awayWin = decisionModel.probabilities.awayWin / 100;
+  over15 = decisionModel.probabilities.over15 / 100;
+  over25 = decisionModel.probabilities.over25 / 100;
+  over35 = decisionModel.probabilities.over35 / 100;
+  btts = decisionModel.probabilities.bttsYes / 100;
+}
 const forecastResearch = buildForecastResearch({
   homeForm: homeHomeForm,
   awayForm: awayAwayForm,
@@ -1393,7 +1412,11 @@ const researchPriority = buildResearchPriority({
 });
 
 return {
-method: "Poisson avec distinction domicile/extérieur",
+method: "Distribution de Poisson complète avec décision principale prudente",
+
+decision: decisionModel.decision,
+
+marketProbabilities: decisionModel.probabilities,
 
 expectedGoals: {  
   home: Number(expectedHome.toFixed(2)),  
@@ -1663,22 +1686,34 @@ return rows;
 }
 
 async function saveAutomaticPredictions(params) {
-const rows = makePredictionRows(params);
+const decision = params.analysis && params.analysis.decision;
+const pick = decision && decision.status === "recommended"
+  ? decision.recommendation
+  : null;
 
-if (!rows.length) return [];
+// Aucune ligne n'est créée si le moteur ne peut pas défendre une sélection.
+if (!pick || !Number.isFinite(Number(pick.probability))) return [];
 
-await dbRequest(
-"predictions?on_conflict=prediction_key",
-{
-method: "POST",
-headers: {
-Prefer: "resolution=ignore-duplicates,return=representation"
-},
-body: JSON.stringify(rows)
-}
-);
+const row = {
+  prediction_key: predictionKey(params.fixtureId, pick.market, pick.selection, pick.line),
+  fixture_id: String(params.fixtureId),
+  home_team: params.home,
+  away_team: params.away,
+  match_start: params.kickoff,
+  market: pick.market,
+  selection: pick.selection,
+  line: pick.line == null ? null : pick.line,
+  probability: Math.max(0, Math.min(100, Number(pick.probability))),
+  status: "pending",
+  expires_at: new Date(new Date(params.kickoff).getTime() + PREDICTION_RETENTION_MS).toISOString()
+};
 
-return rows;
+await dbRequest("predictions?on_conflict=prediction_key", {
+  method: "POST",
+  headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
+  body: JSON.stringify([row])
+});
+return [row];
 }
 
 // =====================================
@@ -1877,7 +1912,7 @@ async function saveFixtureAnalysis(fixture,forms){
   const fixtureKey="football-data:"+String(fixture.id);
   const existing=await dbRequest(`match_analyses?fixture_id=eq.${encodeURIComponent(fixtureKey)}&expires_at=gt.${encodeURIComponent(now.toISOString())}&select=id&limit=1`);
   if(existing.length)return {fixtureId:fixtureKey,status:"already_analyzed",home:homeName,away:awayName};
-  const analysis=analyzeMatch({name:homeName,homeForm:forms.home.form},{name:awayName,awayForm:forms.away.form});
+  const analysis=analyzeMatch({name:homeName,homeForm:forms.home.form},{name:awayName,awayForm:forms.away.form},{homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue});
   analysis.dataQuality={provider:"Football-Data.org",homeVenueHistory:forms.home.exactVenue?"Domicile confirmé":"Forme générale faute de 3 matchs à domicile",awayVenueHistory:forms.away.exactVenue?"Extérieur confirmé":"Forme générale faute de 3 matchs à l'extérieur",homeMatches:forms.home.matchesUsed,awayMatches:forms.away.matchesUsed,warning:"Estimation Poisson sur les résultats terminés disponibles ; absences, compositions et cotes non intégrées automatiquement."};
   const created=new Date(),expires=new Date(created.getTime()+MAX_ANALYSIS_AGE);
   await dbRequest("match_analyses",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({fixture_id:fixtureKey,home_team:homeName,away_team:awayName,match_start:kickoff.toISOString(),analysis,created_at:created.toISOString(),expires_at:expires.toISOString()})});
