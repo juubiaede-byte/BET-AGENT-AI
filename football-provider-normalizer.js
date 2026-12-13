@@ -63,7 +63,7 @@ function candidateFrom(item, provider) {
   ]);
   const status = firstValue([item.status, nested(item, ["state.description"]), item.state, item.match_status, nested(item, ["fixture.status.short"])]);
   const currentScore = firstValue([nested(item, ["state.score.current"]), nested(item, ["score.current"])]);
-  const scoreParts = typeof currentScore === "string" ? currentScore.match(/^(\\d+)\\s*[-:]\\s*(\\d+)$/) : null;
+  const scoreParts = typeof currentScore === "string" ? currentScore.match(/^(\d+)\s*[-:]\s*(\d+)$/) : null;
   const score = {
     home: firstValue([nested(item, ["score.fullTime.home"]), nested(item, ["score.home"]), item.home_score, item.homeScore, scoreParts ? Number(scoreParts[1]) : null]),
     away: firstValue([nested(item, ["score.fullTime.away"]), nested(item, ["score.away"]), item.away_score, item.awayScore, scoreParts ? Number(scoreParts[2]) : null])
