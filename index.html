@@ -2674,9 +2674,10 @@ function lockApp(message = "Application verrouillée. Entre le mot de passe pour
 
 function saveGateBackendUrl() {
   const field = document.getElementById("access-backend-url");
-  const value = String(field?.value || "").trim().replace(/\\/+$/, "");
+  let value = String(field?.value || "").trim();
+  while (value.endsWith("/")) value = value.slice(0, -1);
   const feedback = document.getElementById("access-feedback");
-  if (!/^https:\\/\\//i.test(value)) {
+  if (!value.toLowerCase().startsWith("https://")) {
     if (feedback) feedback.textContent = "L'adresse doit commencer par https://.";
     return;
   }
