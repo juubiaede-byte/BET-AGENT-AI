@@ -134,7 +134,7 @@ async function loadSportDate(sportId, date, apiKey, cacheStore = {}) {
   }
   if (inFlight.has(key)) return inFlight.get(key);
   const task = (async () => {
-    if (typeof cacheStore.reserveRequest === "function") await cacheStore.reserveRequest("THERERUNDOWN");
+    if (typeof cacheStore.reserveRequest === "function") await cacheStore.reserveRequest("THERUNDOWN");
     await waitForRateSlot();
     const params = new URLSearchParams({
       market_ids: "1,2,3", affiliate_ids: "19,22,23",
@@ -153,7 +153,7 @@ async function loadSportDate(sportId, date, apiKey, cacheStore = {}) {
       const events = Array.isArray(data) ? data : Array.isArray(data.events) ? data.events : [];
       cache.set(key, { events, expiresAt: Date.now() + CACHE_TTL_MS });
       if (typeof cacheStore.setCache === "function") {
-        try { await cacheStore.setCache(persistentKey, "THERERUNDOWN", { events }, CACHE_TTL_MS); }
+        try { await cacheStore.setCache(persistentKey, "THERUNDOWN", { events }, CACHE_TTL_MS); }
         catch (error) { /* Le cache mémoire reste actif. */ }
       }
       return { events, cached: false, datapoints: response.headers.get("X-Datapoints") || null };
