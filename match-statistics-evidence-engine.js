@@ -51,7 +51,18 @@ const ALIASES = [
   ["az alkmaar", "az"],
   ["psv eindhoven", "psv"],
   ["sporting clube de portugal", "sporting cp", "sporting"],
-  ["fc porto", "porto"]
+  ["fc porto", "porto"],
+  ["tsg 1899 hoffenheim", "hoffenheim"],
+  ["stade rennais fc 1901", "stade rennais", "rennes"],
+  ["rc deportivo la coruna", "deportivo la coruna"],
+  ["1 fsv mainz 05", "mainz"],
+  ["internazionale milano", "inter"],
+  ["cd nacional", "nacional"],
+  ["fc famalicao", "famalicao"],
+  ["moreirense fc", "moreirense"],
+  ["lille osc", "lille"],
+  ["fc lorient", "lorient"],
+  ["as monaco", "monaco"]
 ];
 
 function normalizeTeam(value) {
