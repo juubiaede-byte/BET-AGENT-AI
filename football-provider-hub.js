@@ -8,9 +8,12 @@ const CACHE_TTL_MS = 10 * 60 * 1000; // Repli si aucun coup d'envoi exploitable.
 const CACHE_AFTER_KICKOFF_MS = 3 * 60 * 60 * 1000;
 function cacheDurationForMatches(normalizedMatches) {
   const matches = normalizedMatches && Array.isArray(normalizedMatches.matches) ? normalizedMatches.matches : [];
-  const kickoffs = matches.map(match => new Date(match && match.kickoff).getTime()).filter(Number.isFinite);
+  const kickoffs = matches
+    .map(match => new Date(match && match.kickoff).getTime())
+    .filter(Number.isFinite);
   if (!kickoffs.length) return CACHE_TTL_MS;
-  return Math.max(...kickoffs) + CACHE_AFTER_KICKOFF_MS - Date.now();
+  const remaining = Math.max(...kickoffs) + CACHE_AFTER_KICKOFF_MS - Date.now();
+  return remaining > 0 ? remaining : CACHE_TTL_MS;
 }
 const REQUEST_TIMEOUT_MS = 10000;
 const cache = new Map();
