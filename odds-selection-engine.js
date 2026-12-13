@@ -35,7 +35,7 @@ function applyOddsToCandidates(candidates, oddsRows) {
     if (!matches.length) {
       return { ...candidate, odds: null, bestOdds: null, bookmaker: null,
         impliedProbability: null, edgePercentagePoints: null,
-        expectedReturnPercent: null, oddsStatus: "unavailable" };
+        expectedReturnPercent: null, oddsStatus: "unavailable", valueAssessment: "no_quote" };
     }
     const best = matches.reduce((a, b) => b.odds > a.odds ? b : a);
     const probability = Number(candidate.probability);
@@ -59,6 +59,7 @@ function applyOddsToCandidates(candidates, oddsRows) {
       edgePercentagePoints: edge === null ? null : Number(edge.toFixed(1)),
       expectedReturnPercent: expectedReturn === null ? null : Number(expectedReturn.toFixed(1)),
       oddsStatus: best.odds >= MIN_PRIMARY_ODDS ? "eligible_price" : "comparison_only",
+      valueAssessment: "price_attached_not_used_for_ranking",
       bookmakerQuotes: matches
     };
   });
