@@ -2124,21 +2124,42 @@ async function loadCouponToday(){
   }catch(error){container.textContent="Impossible de charger le coupon : "+error.message;}finally{if(button)button.disabled=false;}
 }
 async function runDeepAnalysis(row,output){
-  if(!row||!output)return;output.replaceChildren();addText(output,"p","Recherche approfondie en cours : actualités et fournisseurs du hub. Cette action consomme les quotas de recherche.","loading");
+  if(!row||!output)return;
+  output.replaceChildren();
+  addText(output,"p","Recherche approfondie en cours : actualités et fournisseurs du hub. Cette action consomme les quotas de recherche.","loading");
   const home=row.home_team||"",away=row.away_team||"",date=String(row.match_start||new Date().toISOString()).slice(0,10);
-  try{
-    const [research,hub]=await Promise.all([api("/api/research?home="+encodeURIComponent(home)+"&away="+encodeURIComponent(away)),api("/api/providers/football/hub?date="+encodeURIComponent(date))]);
-    output.replaceChildren();const summary=document.createElement("div");summary.className="card";addText(summary,"h3","Complément d'enquête — "+home+" / "+away);addText(summary,"p","Actualités : "+(research.articlesFound||0)+" article(s) • recherches : "+(research.searchesGenerated||0),"notice");addText(summary,"p","Flux fournisseurs disponibles : "+(hub.providers||[]).filter(p=>p.status==="available").length+" / "+(hub.providers||[]).length,"notice");output.appendChild(summary);
+  const results=await Promise.allSettled([
+    api("/api/research?home="+encodeURIComponent(home)+"&away="+encodeURIComponent(away)),
+    api("/api/providers/football/hub?date="+encodeURIComponent(date))
+  ]);
+  const research=results[0].status==="fulfilled"?results[0].value:null;
+  const hub=results[1].status==="fulfilled"?results[1].value:null;
+  output.replaceChildren();
+  const summary=document.createElement("div");summary.className="card";
+  addText(summary,"h3","Complément d'enquête — "+home+" / "+away);
+  if(research)addText(summary,"p","Actualités : "+(research.articlesFound||0)+" article(s) • recherches : "+(research.searchesGenerated||0),"notice");
+  else addText(summary,"p","Recherche d'actualités indisponible : "+results[0].reason.message,"error");
+  if(hub)addText(summary,"p","Flux fournisseurs disponibles : "+(hub.providers||[]).filter(p=>p.status==="available").length+" / "+(hub.providers||[]).length,"notice");
+  else addText(summary,"p","Hub fournisseurs indisponible : "+results[1].reason.message,"error");
+  output.appendChild(summary);
+  if(hub){
     const normalizeTeam=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\b(fc|afc|cf|sc|ac|club|the)\b/g," ").replace(/[^a-z0-9]+/g," ").trim();
     const matched=(hub.normalizedMatches?.matches||[]).filter(item=>normalizeTeam(item.home)===normalizeTeam(home)&&normalizeTeam(item.away)===normalizeTeam(away));
     const cross=document.createElement("div");cross.className="card";addText(cross,"h3","Recoupement des matchs entre fournisseurs");
     if(matched.length){matched.forEach(item=>{addText(cross,"p",item.home+" — "+item.away+" • "+(item.providerCount||item.providers?.length||1)+" fournisseur(s) • "+(item.matchQuality||"qualité inconnue"),"notice");(item.sourceObservations||[]).forEach(source=>addText(cross,"p",source.provider+" • "+(source.competition||"Compétition non précisée")+" • "+(source.status||"Statut inconnu")+(source.score?" • Score "+source.score.home+"-"+source.score.away:""),"small"));});}
     else addText(cross,"p","Aucun match identique domicile/extérieur retrouvé dans les flux normalisés pour cette date. Cela ne signifie pas que le match n'existe pas.","notice");
     output.appendChild(cross);
-    const providers=document.createElement("div");providers.className="card";addText(providers,"h3","État des fournisseurs");(hub.providers||[]).forEach(p=>{const label=p.status==="available"?"Données reçues":p.status==="stale"?"Données anciennes":p.configured===false?"Clé absente":p.status==="error"?"Erreur":"Aucune donnée";addText(providers,"p",p.provider+" : "+label+(p.error?" — "+p.error:""),"small");if(p.provider==="PlayerElo")addText(providers,"p","PlayerElo fournit des notes de joueurs, pas un calendrier de matchs.","small");});output.appendChild(providers);
-    const articles=document.createElement("div");articles.className="card";addText(articles,"h3","Actualités et sources");(research.articles||[]).slice(0,12).forEach(article=>{const block=document.createElement("div");block.className="article";if(article.link&&String(article.link).startsWith("https://")){const link=document.createElement("a");link.href=article.link;link.target="_blank";link.rel="noopener noreferrer";link.textContent=article.title||"Ouvrir la source";block.appendChild(link);}else addText(block,"strong",article.title||"Article");addText(block,"p",(article.source||"Source inconnue")+" • "+formatDate(article.publishedAt));addText(block,"p",article.description||"Aucun extrait disponible.","small");articles.appendChild(block);});if(!(research.articles||[]).length)addText(articles,"p","Aucun article trouvé. Cela ne prouve pas l'absence d'information.","notice");output.appendChild(articles);
-    addText(output,"p","Limite : ces données sont des éléments de contexte. Elles ne recalculent pas automatiquement les probabilités et ne changent pas la décision principale.","small");
-  }catch(error){output.replaceChildren();addText(output,"p","Approfondissement incomplet : "+error.message,"error");}
+    const providers=document.createElement("div");providers.className="card";addText(providers,"h3","État des fournisseurs");
+    (hub.providers||[]).forEach(p=>{const label=p.status==="available"?"Données reçues":p.status==="stale"?"Données anciennes":p.configured===false?"Clé absente":p.status==="error"?"Erreur":"Aucune donnée";addText(providers,"p",p.provider+" : "+label+(p.error?" — "+p.error:""),"small");if(p.provider==="PlayerElo")addText(providers,"p","PlayerElo fournit des notes de joueurs, pas un calendrier de matchs.","small");});
+    output.appendChild(providers);
+  }
+  if(research){
+    const articles=document.createElement("div");articles.className="card";addText(articles,"h3","Actualités et sources");
+    (research.articles||[]).slice(0,12).forEach(article=>{const block=document.createElement("div");block.className="article";if(article.link&&String(article.link).startsWith("https://")){const link=document.createElement("a");link.href=article.link;link.target="_blank";link.rel="noopener noreferrer";link.textContent=article.title||"Ouvrir la source";block.appendChild(link);}else addText(block,"strong",article.title||"Article");addText(block,"p",(article.source||"Source inconnue")+" • "+formatDate(article.publishedAt));addText(block,"p",article.description||"Aucun extrait disponible.","small");articles.appendChild(block);});
+    if(!(research.articles||[]).length)addText(articles,"p","Aucun article trouvé. Cela ne prouve pas l'absence d'information.","notice");
+    output.appendChild(articles);
+  }
+  addText(output,"p","Limite : ces données sont des éléments de contexte. Elles ne recalculent pas automatiquement les probabilités et ne changent pas la décision principale.","small");
 }
 
 async function loadPrimaryDecisions() {
