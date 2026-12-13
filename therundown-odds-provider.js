@@ -66,11 +66,11 @@ function lineNumber(value) {
 }
 function participantSide(name, home, away) {
   const value = cleanName(name);
-  if (["draw", "tie", "match nul"].includes(value)) return "X";
-  if (["over", "over goals", "plus"].includes(value)) return "OVER";
-  if (["under", "under goals", "moins"].includes(value)) return "UNDER";
-  if (value === "home" || value === cleanName(home)) return "1";
-  if (value === "away" || value === cleanName(away)) return "2";
+  if (["draw", "tie", "match nul", "x"].includes(value)) return "X";
+  if (value === "over" || value.startsWith("over ") || value === "plus") return "OVER";
+  if (value === "under" || value.startsWith("under ") || value === "moins") return "UNDER";
+  if (["home", "1"].includes(value) || value === cleanName(home)) return "1";
+  if (["away", "2"].includes(value) || value === cleanName(away)) return "2";
   return null;
 }
 function priceEntries(prices) {
