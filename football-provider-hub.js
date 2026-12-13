@@ -55,6 +55,41 @@ async function getJson(url, headers = {}, provider = "provider") {
   }
 }
 
+function boundedPreview(value, maxChars = 60000, depth = 0) {
+  if (value == null || typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value === "string") return value.length > maxChars ? value.slice(0, maxChars) : value;
+  if (depth >= 6) return Array.isArray(value) ? [] : "[objet imbrique limite]";
+
+  if (Array.isArray(value)) {
+    const output = [];
+    for (const item of value.slice(0, 100)) {
+      const remaining = maxChars - JSON.stringify(output).length - 2;
+      if (remaining <= 100) break;
+      output.push(boundedPreview(item, Math.max(100, Math.floor(remaining / 2)), depth + 1));
+      if (JSON.stringify(output).length >= maxChars) {
+        output.pop();
+        break;
+      }
+    }
+    return output;
+  }
+
+  if (typeof value === "object") {
+    const output = {};
+    for (const [key, item] of Object.entries(value).slice(0, 60)) {
+      const remaining = maxChars - JSON.stringify(output).length - key.length - 8;
+      if (remaining <= 100) break;
+      output[key] = boundedPreview(item, Math.max(100, Math.floor(remaining / 2)), depth + 1);
+      if (JSON.stringify(output).length > maxChars) {
+        delete output[key];
+        break;
+      }
+    }
+    return output;
+  }
+  return String(value).slice(0, maxChars);
+}
+
 function resultShape(provider, configured, data, error, cached) {
   return {
     provider,
@@ -103,7 +138,12 @@ function registerFootballProviderHub(app) {
     const cacheKey = "hub:" + date;
     const existing = cache.get(cacheKey);
     if (existing && Date.now() - existing.time < CACHE_TTL_MS) {
-      return res.json({ date, cached: true, cacheTtlMs: CACHE_TTL_MS, providers: existing.value });
+      return res.json({
+        date,
+        cached: true,
+        cacheTtlMs: CACHE_TTL_MS,
+        providers: existing.value.map(item => ({ ...item, cached: true }))
+      });
     }
     const names = [...Object.keys(KEYED), ...Object.keys(PUBLIC), "Bet Better"];
     const settled = await Promise.all(names.map(async name => {
@@ -114,8 +154,8 @@ function registerFootballProviderHub(app) {
     }));
     const providers = settled.map(item => ({
       ...item,
-      // Keep source payload server-side only; return a bounded preview to avoid oversized responses.
-      data: item.data == null ? null : JSON.stringify(item.data).slice(0, 60000)
+      // Preserve valid JSON objects while bounding the response size.
+      data: item.data == null ? null : boundedPreview(item.data)
     }));
     cache.set(cacheKey, { time: Date.now(), value: providers });
     res.json({
