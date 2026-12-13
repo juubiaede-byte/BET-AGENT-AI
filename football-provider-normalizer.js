@@ -33,7 +33,7 @@ function kickoffValue(item) {
     nested(item, ["fixture.date"]), nested(item, ["date_time"]), nested(item, ["datetime"]),
     nested(item, ["scheduled_at"]), nested(item, ["timestamp"]), nested(item, ["date"])
   ]);
-  if (raw === null) return null;
+  if (raw === null || /^\\d{4}-\\d{2}-\\d{2}$/.test(String(raw))) return null;
   let date;
   if (typeof raw === "number" || /^\d{10,13}$/.test(String(raw))) {
     const number = Number(raw);
@@ -117,12 +117,13 @@ function normalizeProviderMatches(providers, date) {
         matchKey: null, date, home: item.home, away: item.away,
         homeKey: item.homeKey, awayKey: item.awayKey,
         kickoff: item.kickoff, competition: item.competition,
-        status: item.status, score: item.score, providers: [], sourceIds: {}
+        status: item.status, score: item.score, providers: [], sourceIds: {}, sourceObservations: []
       };
       groups.push(group);
     }
     if (!group.providers.includes(item.provider)) group.providers.push(item.provider);
     group.sourceIds[item.provider] = item.sourceId;
+    group.sourceObservations.push({ provider: item.provider, sourceId: item.sourceId, kickoff: item.kickoff });
     if (!group.competition && item.competition) group.competition = item.competition;
     if (!group.status && item.status) group.status = item.status;
     if (!group.score && item.score) group.score = item.score;
@@ -133,6 +134,7 @@ function normalizeProviderMatches(providers, date) {
       ? [group.homeKey, group.awayKey, group.kickoff.slice(0, 16)].join("|")
       : [group.homeKey, group.awayKey, "unmatched-time", Object.keys(group.sourceIds).sort().join(",")].join("|");
     group.providerCount = group.providers.length;
+    group.matchQuality = group.providerCount > 1 ? "strong_multi_provider_match" : group.kickoff ? "single_provider_match" : "unmatched_kickoff";
   }
   return {
     date,
