@@ -6,10 +6,6 @@ on:
   pull_request:
     branches: ["main"]
 
-concurrency:
-  group: bet-agent-ai-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -25,65 +21,11 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
-      - name: Check application JavaScript syntax
-        run: node --check server.js && node --check intelligence.js && node --check intelligence-ui.js
+      - name: Check JavaScript syntax
+        run: node --check server.js && node --check intelligence.js && node --check intelligence-ui.js && node --check scripts/smoke-worker.mjs && node --check scripts/check-frontend.mjs
       - name: Check inline frontend scripts
-        run: |
-          node - <<'NODE'
-          const fs = require("node:fs");
-          const vm = require("node:vm");
-          const html = fs.readFileSync("index.html", "utf8");
-          const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
-            .map(match => match[1]).filter(source => source.trim());
-          scripts.forEach((source, index) => new vm.Script(source, { filename: "index-inline-" + index + ".js" }));
-          console.log("Scripts intégrés vérifiés :", scripts.length);
-          NODE
+        run: node scripts/check-frontend.mjs
       - name: Validate Worker bundle
         run: npx wrangler deploy --dry-run
       - name: Smoke test local Worker and Express
-        run: |
-          node - <<'NODE'
-          const { spawn } = require("node:child_process");
-          const child = spawn("bash", ["-lc", "exec npx wrangler dev --local --ip 127.0.0.1 --port 8787"], {
-            stdio: ["ignore", "pipe", "pipe"],
-  detached: true
-          });
-          let logs = "";
-          for (const stream of [child.stdout, child.stderr]) {
-            stream.on("data", chunk => {
-              logs = (logs + chunk.toString()).slice(-12000);
-            });
-          }
-          const stop = () => {
-            try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGTERM"); }
-          };
-          (async () => {
-            const deadline = Date.now() + 20000;
-            while (Date.now() < deadline) {
-              if (child.exitCode !== null) throw new Error("Wrangler s’est arrêté :\n" + logs);
-              try {
-                const response = await fetch("http://127.0.0.1:8787/", {
-                  signal: AbortSignal.timeout(1000)
-                });
-                if (response.ok) {
-                  const body = await response.text();
-                  if (!body.includes('"app":"BET AGENT AI"')) {
-                    throw new Error("Réponse inattendue : " + body);
-                  }
-                  console.log("Worker Express opérationnel :", body);
-                  stop();
-                  setTimeout(() => process.exit(0), 100);
-                  return;
-                }
-              } catch (error) {
-                if (error.message.startsWith("Réponse inattendue")) throw error;
-              }
-              await new Promise(resolve => setTimeout(resolve, 500));
-            }
-            throw new Error("Le Worker n’a pas répondu dans les 20 secondes :\n" + logs);
-          })().catch(error => {
-            console.error(error);
-            stop();
-            setTimeout(() => process.exit(1), 100);
-          });
-          NODE
+        run: node scripts/smoke-worker.mjs
