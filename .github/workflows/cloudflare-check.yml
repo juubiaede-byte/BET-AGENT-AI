@@ -45,7 +45,8 @@ jobs:
           node - <<'NODE'
           const { spawn } = require("node:child_process");
           const child = spawn("bash", ["-lc", "exec npx wrangler dev --local --ip 127.0.0.1 --port 8787"], {
-            stdio: ["ignore", "pipe", "pipe"]
+            stdio: ["ignore", "pipe", "pipe"],
+  detached: true
           });
           let logs = "";
           for (const stream of [child.stdout, child.stderr]) {
@@ -71,6 +72,7 @@ jobs:
                   }
                   console.log("Worker Express opérationnel :", body);
                   stop();
+                  setTimeout(() => process.exit(0), 100);
                   return;
                 }
               } catch (error) {
@@ -82,6 +84,6 @@ jobs:
           })().catch(error => {
             console.error(error);
             stop();
-            process.exitCode = 1;
+            setTimeout(() => process.exit(1), 100);
           });
           NODE
