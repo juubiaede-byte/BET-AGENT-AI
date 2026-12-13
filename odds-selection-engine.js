@@ -39,8 +39,17 @@ function applyOddsToCandidates(candidates, oddsRows) {
     }
     const best = matches.reduce((a, b) => b.odds > a.odds ? b : a);
     const probability = Number(candidate.probability);
+    // Retirer la marge du bookmaker uniquement si les issues du même marché
+    // et du même bookmaker sont toutes présentes dans le flux.
+    const sameBookMarket = rows.filter(row =>
+      row.market === best.market && row.bookmaker === best.bookmaker
+    );
+    const rawImpliedTotal = sameBookMarket.reduce((sum, row) => sum + (100 / row.odds), 0);
     const implied = 100 / best.odds;
-    const edge = Number.isFinite(probability) ? probability - implied : null;
+    const fairImplied = sameBookMarket.length >= 2 && rawImpliedTotal > 0
+      ? implied / rawImpliedTotal * 100
+      : implied;
+    const edge = Number.isFinite(probability) ? probability - fairImplied : null;
     const expectedReturn = Number.isFinite(probability)
       ? (probability / 100) * best.odds * 100 - 100 : null;
     return {
@@ -50,7 +59,9 @@ function applyOddsToCandidates(candidates, oddsRows) {
       bookmaker: best.bookmaker,
       observedAt: best.observedAt,
       source: best.source,
-      impliedProbability: Number(implied.toFixed(1)),
+      impliedProbability: Number(fairImplied.toFixed(1)),
+      rawImpliedProbability: Number(implied.toFixed(1)),
+      marginRemoved: sameBookMarket.length >= 2,
       edgePercentagePoints: edge === null ? null : Number(edge.toFixed(1)),
       expectedReturnPercent: expectedReturn === null ? null : Number(expectedReturn.toFixed(1)),
       oddsStatus: best.odds >= MIN_PRIMARY_ODDS ? "eligible_price" : "comparison_only",
@@ -66,6 +77,7 @@ function chooseOddsAwareDecision(candidates, options = {}) {
   const eligible = enriched.filter(candidate =>
     candidate.primaryEligible !== false &&
     Number(candidate.probability) >= minimumProbability &&
+    Number(candidate.probability) <= Number(options.maximumProbability || 90) &&
     Number(candidate.odds) >= MIN_PRIMARY_ODDS &&
     Number(candidate.edgePercentagePoints) > 0 &&
     Number(candidate.expectedReturnPercent) > 0
