@@ -19,6 +19,7 @@ const { buildDecisionModel } = require("./single-match-decision-engine");
 const { buildContextualAdjustment } = require("./match-context-engine");
 const { buildExternalEvidence, eventMatchesFixture } = require("./external-evidence-engine");
 const { applyPublicVoteWeight } = require("./public-vote-weight-engine");
+const { getTheRundownOdds } = require("./therundown-odds-provider");
 const { buildMatchNewsEvidence } = require("./match-news-evidence-engine");
 const { LEAGUE_FOLDERS, seasonCode, buildMatchStatisticsEvidence } = require("./match-statistics-evidence-engine");
 
@@ -1609,7 +1610,7 @@ decision: decisionModel.decision,
 
 marketProbabilities: decisionModel.probabilities,
 
-marketCandidates: decisionModel.oddsCoverage ? decisionModel.candidates : decisionModel.candidates,
+marketCandidates: decisionModel.candidates,
 
 unavailableMarkets: decisionModel.unavailableMarkets,
 
@@ -2257,17 +2258,19 @@ async function saveFixtureAnalysis(fixture,forms){
   const fixtureKey="football-data:"+String(fixture.id);
   const existing=await dbRequest(`match_analyses?fixture_id=eq.${encodeURIComponent(fixtureKey)}&select=id&limit=1`);
   if(existing.length)return {fixtureId:fixtureKey,status:"already_analyzed",home:homeName,away:awayName};
-  const [contextualData,externalEvidence,matchStatistics,providerHubEvidence]=await Promise.all([
+  const [contextualData,externalEvidence,matchStatistics,providerHubEvidence,rundownOdds]=await Promise.all([
     getFixtureContext(fixture,forms),
     getExternalEvidence(fixture),
     getMatchStatisticsEvidence(fixture),
-    getProviderHubEvidence(fixture)
+    getProviderHubEvidence(fixture),
+    getTheRundownOdds({competition:fixture.competition?.name,home:homeName,away:awayName,kickoff:fixture.utcDate})
   ]);
   const analysis=analyzeMatch(
     {id:fixture.homeTeam?.id,name:homeName,homeForm:forms.home.form},
     {id:fixture.awayTeam?.id,name:awayName,awayForm:forms.away.form},
-    {homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue,contextualData}
+    {homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue,contextualData,bookmakerOdds:rundownOdds.odds}
   );
+  analysis.bookmakerOdds={status:rundownOdds.status,source:"TheRundown",sportId:rundownOdds.sportId||null,eventId:rundownOdds.eventId||null,collectedAt:rundownOdds.collectedAt||null,cached:Boolean(rundownOdds.cached),quoteCount:safeArray(rundownOdds.odds).length,reason:rundownOdds.reason||null,limitations:safeArray(rundownOdds.limitations)};
   analysis.externalEvidence=externalEvidence;
   analysis.publicVoteSummary=applyPublicVoteWeight(analysis,externalEvidence,homeName,awayName);
   analysis.matchStatistics=matchStatistics;
@@ -2288,6 +2291,8 @@ async function saveFixtureAnalysis(fixture,forms){
     externalConsensusCount:safeArray(externalEvidence.consensus).length,
     publicPollCount:safeArray(externalEvidence.polls).length,
     providerHub:providerHubEvidence.status,
+    bookmakerOdds:rundownOdds.status,
+    bookmakerOddsCount:safeArray(rundownOdds.odds).length,
     providerHubSourceCount:providerHubEvidence.providerCount||0,
     providerHubAvailableCollectors:providerHubEvidence.collectionSummary?.availableCollectorCount||0,
     providerHubUnavailableCollectors:providerHubEvidence.collectionSummary?.unavailableCollectorCount||0,
@@ -2298,7 +2303,7 @@ async function saveFixtureAnalysis(fixture,forms){
     matchStatisticsSource:"open-matchday",
     restDays:{home:forms.home.restDays,away:forms.away.restDays},
     scheduleDensity:{home7d:forms.home.recentMatches7d,away7d:forms.away.recentMatches7d,home14d:forms.home.recentMatches14d,away14d:forms.away.recentMatches14d},
-    warning:"Classement, confrontations directes et repos sont intégrés lorsque disponibles. Les actualités sur absences, compositions et tactiques sont des signaux de presse non confirmés. Aucune absence n est considérée officielle sans confirmation indépendante. Les cotes et mouvements de marché ne sont pas encore intégrés."
+    warning:"Classement, confrontations directes et repos sont intégrés lorsque disponibles. Les cotes TheRundown gratuites sont retardées et limitées aux marchés pré-match principaux couverts ; aucune cote absente ou sous 1,20 n’est affichée."
   };
   const created=new Date();
   await dbRequest("match_analyses",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({fixture_id:fixtureKey,home_team:homeName,away_team:awayName,match_start:kickoff.toISOString(),analysis,created_at:created.toISOString(),expires_at:PERMANENT_RETENTION_TIMESTAMP})});
