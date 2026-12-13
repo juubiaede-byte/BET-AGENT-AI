@@ -169,7 +169,7 @@ module.exports = function registerAiSupervisor(app) {
     const providerFusion = safeObject(analysis.providerHubEvidence);
     const providerConflicts = Array.isArray(providerFusion.conflicts) ? providerFusion.conflicts : [];
     if (providerConflicts.length) {
-      issues.push("Contradictions détectées entre fournisseurs : " + providerConflicts.map(item => item.type || "inconnue").join(", ") + ".");
+      missingData.push("Contradictions à vérifier entre fournisseurs : " + providerConflicts.map(item => item.type || "inconnue").join(", ") + ".");
     }
     if (!providerFusion.providerCount) {
       missingData.push("Aucune corroboration de match suffisamment fiable issue du hub multi-fournisseurs.");
