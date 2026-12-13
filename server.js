@@ -1353,26 +1353,81 @@ calculation: {
     "Moyenne entre buts marqués à l'extérieur par l'équipe visiteuse et buts encaissés à domicile par l'équipe qui reçoit."  
 },  
 
-forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
+const forecastResearch = buildForecastResearch({
+  homeForm: homeHomeForm,
+  awayForm: awayAwayForm,
+  expectedGoals: { home: expectedHome, away: expectedAway }
+});
+const outcomeBasinAtlas = buildOutcomeBasinAtlas({
+  expectedGoals: { home: expectedHome, away: expectedAway }
+});
+const monteCarlo = runMonteCarlo({
+  expectedGoals: { home: expectedHome, away: expectedAway },
+  simulations: 10000
+});
+const discoveryResearch = buildDiscoveryResearch({
+  homeForm: homeHomeForm,
+  awayForm: awayAwayForm,
+  expectedGoals: { home: expectedHome, away: expectedAway }
+});
+const modelDisagreement = buildModelDisagreement({
+  probabilities: {
+    homeWin: percent(homeWin),
+    draw: percent(draw),
+    awayWin: percent(awayWin)
+  },
+  forecastResearch,
+  outcomeBasinAtlas,
+  monteCarlo
+});
+const researchPriority = buildResearchPriority({
+  homeForm: homeHomeForm,
+  awayForm: awayAwayForm,
+  forecastResearch,
+  atlas: outcomeBasinAtlas,
+  disagreement: modelDisagreement
+});
 
-outcomeBasinAtlas: buildOutcomeBasinAtlas({ expectedGoals: { home: expectedHome, away: expectedAway } }),
+return {
+method: "Poisson avec distinction domicile/extérieur",
 
-  monteCarlo: runMonteCarlo({ expectedGoals: { home: expectedHome, away: expectedAway }, simulations: 10000 }),
+expectedGoals: {
+  home: Number(expectedHome.toFixed(2)),
+  away: Number(expectedAway.toFixed(2))
+},
 
-  discoveryResearch: buildDiscoveryResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
+probabilities: {
+  homeWin: percent(homeWin),
+  draw: percent(draw),
+  awayWin: percent(awayWin),
+  over15: percent(over15),
+  over25: percent(over25),
+  over35: percent(over35),
+  under25: percent(1 - over25),
+  btts: percent(btts)
+},
 
-  researchPriority: buildResearchPriority({
-    homeForm: homeHomeForm,
-    awayForm: awayAwayForm,
-    forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
-    atlas: buildOutcomeBasinAtlas({ expectedGoals: { home: expectedHome, away: expectedAway } }),
-    disagreement: buildModelDisagreement({
-      probabilities: { homeWin: percent(homeWin), draw: percent(draw), awayWin: percent(awayWin) },
-      forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
-      outcomeBasinAtlas: buildOutcomeBasinAtlas({ expectedGoals: { home: expectedHome, away: expectedAway } }),
-      monteCarlo: runMonteCarlo({ expectedGoals: { home: expectedHome, away: expectedAway }, simulations: 10000 })
-    })
-  }),
+data: {
+  homeTeamHomeMatches: homeHomeForm.length,
+  awayTeamAwayMatches: awayAwayForm.length,
+  homeTeamAwayMatches: homeAwayForm ? homeAwayForm.length : 0,
+  awayTeamHomeMatches: awayHomeForm ? awayHomeForm.length : 0,
+  additionalSplitFormsProvided: Boolean(homeAwayForm && awayHomeForm)
+},
+
+calculation: {
+  homeExpectedGoals:
+    "Moyenne entre buts marqués à domicile par l'équipe qui reçoit et buts encaissés à l'extérieur par l'équipe visiteuse.",
+  awayExpectedGoals:
+    "Moyenne entre buts marqués à l'extérieur par l'équipe visiteuse et buts encaissés à domicile par l'équipe qui reçoit."
+},
+
+forecastResearch,
+outcomeBasinAtlas,
+monteCarlo,
+discoveryResearch,
+modelDisagreement,
+researchPriority,
 
 warning:
   "Estimation statistique basée sur les résultats fournis. Elle ne garantit pas le résultat."
