@@ -1830,6 +1830,31 @@ async function loadPrimaryDecisions() {
         if (strongest.label) addText(card, "p", "Scénario statistique le plus probable : " + strongest.label + " (" + strongest.probability + "%), sans validation suffisante.", "small");
       }
       if (probs.homeWin != null) addText(card, "p", "1X2 : domicile " + probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%", "small");
+      const contextual = analysis.contextualAnalysis || {};
+      const evidence = contextual.evidence || {};
+      if (evidence.standings) {
+        const standing = evidence.standings;
+        addText(card, "p", standing.used
+          ? "Classement : domicile " + standing.homePosition + "e (" + standing.homePointsPerGame + " pts/match) • extérieur " + standing.awayPosition + "e (" + standing.awayPointsPerGame + " pts/match)"
+          : "Classement : indisponible ou incomplet.", "small");
+      }
+      if (evidence.headToHead) {
+        const h2h = evidence.headToHead;
+        addText(card, "p", h2h.used
+          ? "Confrontations directes : " + h2h.sample + " matchs récents exploités."
+          : "Confrontations directes : échantillon insuffisant (" + h2h.sample + " match(s)).", "small");
+      }
+      if (evidence.rest) {
+        const rest = evidence.rest;
+        addText(card, "p", rest.used
+          ? "Repos : domicile " + rest.homeDays + " jours • extérieur " + rest.awayDays + " jours."
+          : "Repos : donnée indisponible.", "small");
+      }
+      const quality = analysis.dataQuality || {};
+      if (quality.scheduleDensity) {
+        const density = quality.scheduleDensity;
+        addText(card, "p", "Calendrier 7 jours : domicile " + density.home7d + " match(s) • extérieur " + density.away7d + " match(s).", "small");
+      }
       (decision.limitations || []).slice(0, 3).forEach(item => addText(card, "p", "Limite : " + item, "small"));
       container.appendChild(card);
     });
