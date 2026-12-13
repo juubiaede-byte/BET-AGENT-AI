@@ -2263,7 +2263,7 @@ async function saveFixtureAnalysis(fixture,forms){
     getExternalEvidence(fixture),
     getMatchStatisticsEvidence(fixture),
     getProviderHubEvidence(fixture),
-    getTheRundownOdds({competition:fixture.competition?.name,home:homeName,away:awayName,kickoff:fixture.utcDate})
+    getTheRundownOdds({competition:fixture.competition?.name,home:homeName,away:awayName,kickoff:fixture.utcDate,cacheStore:{getCache,setCache,reserveRequest}})
   ]);
   const analysis=analyzeMatch(
     {id:fixture.homeTeam?.id,name:homeName,homeForm:forms.home.form},
