@@ -43,9 +43,9 @@ La migration `supabase/intelligence_migration.sql` a déjà été exécutée dan
 
 ## Limites fonctionnelles à terminer
 
-- Le registre des sources et l'affichage des sites sont prêts, mais aucune source n'est pré-enregistrée dans la base.
-- L'endpoint d'import actuel accepte les pronostics externes. Les adaptateurs d'import automatique des coupons publics et des sondages communautaires restent à développer.
-- Les sources doivent être intégrées via des flux/API autorisés ; aucune collecte de tickets privés ni contournement d'accès.
+- Les quatre sources (AccuratePredict, ProTipster, Betiper et Prebetone) sont créées automatiquement à la première consultation de `/api/intelligence/sources`, avec le statut `pending_review`.
+- Les endpoints `/api/intelligence/ingest` (pronostics) et `/api/intelligence/ingest-community` (coupons publics et sondages) acceptent les données fournies par des flux/API autorisés. Aucun connecteur automatique propre à ces quatre sites n'est encore actif.
+- Les sources doivent être intégrées via des flux/API autorisés ; aucune collecte de tickets privés ni contournement d'accès. Les quatre fiches de source ne signifient pas qu'une collecte automatique est déjà connectée.
 - Les taux de réussite ne seront fiables qu'après collecte et vérification d'un historique suffisant.
 
-La validation locale ne remplace pas le déploiement réel ni le test des secrets et de la connexion Supabase en production.
+La validation CI et le smoke test local ne remplacent pas le déploiement réel ni le test des secrets, des fournisseurs et de la connexion Supabase en production. Le test local vérifie la réponse HTTP de base du Worker, pas l'accès réel à chaque API.
