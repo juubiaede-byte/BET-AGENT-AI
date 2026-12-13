@@ -171,10 +171,19 @@ const MAX_ANALYSIS_AGE = 24 * 60 * 60 * 1000;
 const CACHE_FIXTURES_MS = 15 * 60 * 1000; // Repli court si le flux ne contient aucun coup d'envoi exploitable.
 const MATCH_CACHE_AFTER_KICKOFF_MS = 3 * 60 * 60 * 1000;
 function fixtureCalendarCacheDuration(data) {
+  const now = Date.now();
+  const end = now + 48 * 60 * 60 * 1000;
+  const upcomingStatuses = new Set(["SCHEDULED", "TIMED"]);
   const matches = Array.isArray(data && data.matches) ? data.matches : [];
-  const kickoffs = matches.map(match => new Date(match && match.utcDate).getTime()).filter(Number.isFinite);
+  const kickoffs = matches
+    .filter(match => {
+      const kickoff = new Date(match && match.utcDate).getTime();
+      const status = String(match && match.status || "").toUpperCase();
+      return Number.isFinite(kickoff) && kickoff >= now && kickoff <= end && upcomingStatuses.has(status);
+    })
+    .map(match => new Date(match.utcDate).getTime());
   if (!kickoffs.length) return CACHE_FIXTURES_MS;
-  return Math.max(...kickoffs) + MATCH_CACHE_AFTER_KICKOFF_MS - Date.now();
+  return Math.max(CACHE_FIXTURES_MS, Math.max(...kickoffs) + MATCH_CACHE_AFTER_KICKOFF_MS - now);
 }
 const CACHE_CATALOG_MS = 12 * 60 * 60 * 1000;
 const RESEARCH_CACHE_MS = 6 * 60 * 60 * 1000;
