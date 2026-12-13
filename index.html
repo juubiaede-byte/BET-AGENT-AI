@@ -63,6 +63,9 @@ a{overflow-wrap:anywhere}
 .prediction{background:#07110f;border:1px solid #20362e;padding:11px;border-radius:9px;margin:7px 0;font-size:12px}
 .prediction strong{color:#35e39a}
 @media(max-width:420px){.two-columns{grid-template-columns:1fr}}
+
+.advanced-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.advanced-field{display:block;background:#07110f;padding:10px;border-radius:9px;border:1px solid #20362e}.advanced-field span{display:block;font-size:11px;color:#91a69d}.advanced-field input{margin-bottom:0}.advanced-row{display:flex;justify-content:space-between;gap:12px;align-items:center}.advanced-grow{min-width:0}.advanced-value{color:#35e39a;white-space:nowrap;font-size:18px}.advanced-row p{margin:6px 0}@media(max-width:520px){.advanced-grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 
@@ -364,6 +367,14 @@ a{overflow-wrap:anywhere}
 <div class="card"><h3>Votes communautaires</h3><div id="intelligence-polls"></div></div>
 <div class="card"><h3>Performance des sources</h3><div id="intelligence-performance"></div></div>
 </section>
+
+<section id="advanced-lab">
+<h2>🧠 Laboratoire d'intelligence avancée</h2>
+<div class="card"><p class="notice">100 indicateurs locaux répartis en 10 familles : marché, buts, forme, équilibre, scores, risques, contexte, tendances, sélections et qualité des données. Aucun appel API : les valeurs sont saisies manuellement et restent sur cet appareil.</p><p id="advanced-summary" class="green">Préparation des indicateurs…</p><div class="controls"><button id="advanced-run">Actualiser les 100 indicateurs</button><button id="advanced-save" class="secondary">Enregistrer localement</button><button id="advanced-export" class="secondary">Exporter JSON</button><button id="advanced-history-load" class="secondary">Historique local</button></div><p id="advanced-history" class="small">Aucune analyse locale chargée.</p></div>
+<div class="card"><h3>Entrées manuelles</h3><p class="notice">Entre les cotes et statistiques connues. Les valeurs préremplies sont des exemples modifiables, pas des données réelles de match.</p><div id="advanced-inputs" class="advanced-grid"></div></div>
+<div class="card"><h3>Explorer les indicateurs</h3><input id="advanced-search" placeholder="Rechercher un indicateur…"><select id="advanced-category"></select><label class="notice"><input id="advanced-favorites" type="checkbox" style="width:auto"> Afficher uniquement mes favoris</label><p id="advanced-count" class="small">100 indicateurs</p><div id="advanced-results"></div></div>
+<div class="card"><p class="notice">Important : les indicateurs sont des calculs exploratoires simplifiés. Les repères ne sont pas des seuils scientifiquement validés, ne remplacent pas les données historiques et ne constituent pas des conseils de pari. Les absences et informations contextuelles ne sont pas vérifiées automatiquement.</p></div>
+</section>
 </main>
 
 <nav>
@@ -374,6 +385,7 @@ a{overflow-wrap:anywhere}
 <button onclick="show('predictions')">📊 Pronostics</button>
 <button onclick="show('intelligence')">🌐 Intelligence</button>
 <button onclick="show('settings')">⚙ Paramètres</button>
+<button onclick="show('advanced-lab')">🧠 Laboratoire+</button>
 </nav>
 
 <script>
@@ -1916,5 +1928,6 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </script>
 <script src="intelligence-ui.js"></script>
+<script src="advanced-intelligence.js"></script>
 </body>
 </html>
