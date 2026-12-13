@@ -2497,7 +2497,10 @@ error: error.message
 // COMPTEUR ET ETAT DU SERVEUR
 // =====================================
 
-app.get("/api/usage", async (req, res) => {
+app.get("/api/usage",
+"/api/laboratory/evaluation",
+"/api/laboratory/data-quality",
+"/api/laboratory/model-disagreement", async (req, res) => {
 try {
 await scheduledCleanup();
 
@@ -2553,7 +2556,12 @@ features: [
 "Performance par marché",
 "Rapport quotidien Groq",
 "Rétention des pronostics 30 jours",
-"Protection par quotas API"
+"Protection par quotas API",
+"Laboratoire Monte-Carlo reproductible",
+"Comparaison des désaccords entre modèles",
+"Évaluation historique Brier, Log Loss et RPS",
+"Audit de qualité des données",
+"Recherche exploratoire et scénarios contrefactuels"
 ],
 endpoints: [
 "/api/live",
