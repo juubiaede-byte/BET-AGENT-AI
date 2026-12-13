@@ -1839,12 +1839,20 @@ async function loadPrimaryDecisions() {
           { label: "Victoire extérieur", probability: Number(probs.awayWin) }
         ].filter(item => Number.isFinite(item.probability));
         outcomes.sort((a, b) => b.probability - a.probability);
-        const fallback = outcomes[0] || null;
+        const tied = outcomes.length > 1 &&
+          Math.abs(outcomes[0].probability - outcomes[1].probability) < 0.05;
+        const fallback = outcomes.length
+          ? {
+              label: tied ? outcomes[0].label + " et " + outcomes[1].label + " à égalité" : outcomes[0].label,
+              probability: outcomes[0].probability,
+              tied
+            }
+          : null;
         addText(card, "p", "Aucun pronostic validé : niveau de preuve insuffisant.", "notice");
         if (strongest.label) {
           addText(card, "p", "Scénario statistique le plus probable : " + strongest.label + " (" + strongest.probability + "%).", "success");
         } else if (fallback) {
-          addText(card, "p", "Issue 1X2 la plus probable : " + fallback.label + " (" + fallback.probability + "%).", "success");
+          addText(card, "p", "Issue 1X2 la plus probable : " + fallback.label + " (" + fallback.probability + "%" + (fallback.tied ? " chacune" : "") + ").", "success");
         }
         addText(card, "p", "Cette issue est la plus probable parmi les trois, pas une certitude ni une sélection validée.", "small");
       }
