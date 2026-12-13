@@ -775,7 +775,7 @@ return String(value)
 .replace(/'|'/g, "'")
 .replace(/</g, "<")
 .replace(/>/g, ">")
-.replace(/&#(\d+);/g, (, n) =>
+.replace(/&#(\d+);/g, (_, n) =>
 String.fromCharCode(Number(n))
 )
 .replace(/&#x([0-9a-f]+);/gi, (, n) =>
