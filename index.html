@@ -2076,193 +2076,69 @@ function statusLabel(status) {
   return labels[status] || status || "Inconnu";
 }
 
-async function loadPrimaryDecisions() {
-  const container = document.getElementById("primary-decisions-list");
-  if (!container) return;
-  container.textContent = "Chargement des décisions principales...";
-  try {
-    const data = await api("/api/analyses");
-    const rows = (data.analyses || []).slice(0, 12);
-    container.replaceChildren();
-    if (!rows.length) {
-      addText(container, "p", "Aucune analyse récente.", "notice");
-      return;
-    }
-    rows.forEach(row => {
-      const analysis = row.analysis || {};
-      const decision = analysis.decision || {};
-      const probs = analysis.marketProbabilities || analysis.probabilities || {};
-      const card = document.createElement("div");
-      card.className = "prediction";
-      addText(card, "h3", (row.home_team || "Domicile") + " — " + (row.away_team || "Extérieur"));
-      addText(card, "p", "Coup d'envoi : " + formatDate(row.match_start), "small");
-      if (decision.status === "recommended" && decision.recommendation) {
-        const pick = decision.recommendation;
-        addText(card, "p", "Sélection principale : " + (pick.label || (pick.market + " — " + pick.selection)), "success");
-        addText(card, "p", "Probabilité estimée : " + pick.probability + "% • Confiance : " + (decision.confidence || "non évaluée"), "notice");
-      } else {
-        addText(
-          card,
-          "p",
-          "Aucun pronostic validé : les seuils de preuve ou la taille minimale de l'échantillon ne sont pas atteints. Aucune sélection n'est proposée pour ce match.",
-          "notice"
-        );
-      }
-      if (
-        Number.isFinite(Number(probs.homeWin)) &&
-        Number.isFinite(Number(probs.draw)) &&
-        Number.isFinite(Number(probs.awayWin))
-      ) {
-        addText(
-          card,
-          "p",
-          "Distribution statistique 1X2 indicative (non validée, pas une sélection) : domicile " +
-            probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%",
-          "small"
-        );
-      }
-      const candidates = Array.isArray(analysis.marketCandidates) ? analysis.marketCandidates : [];
-      if (candidates.length) {
-        const comparison = document.createElement("details");
-        comparison.className = "card";
-        const summary = document.createElement("summary");
-        summary.textContent = "Comparer les marchés calculables (" + candidates.length + ")";
-        comparison.appendChild(summary);
-        const eligibleForDisplay = candidates.filter(item => item.primaryEligible !== false);
-        eligibleForDisplay.slice(0, 12).forEach(item => {
-          addText(comparison, "p", (item.label || (item.market + " — " + item.selection)) +
-            " • " + item.probability + "%", "small");
-        });
-        addText(comparison, "p", "Les marchés à 0,5 but sont exclus de la sélection principale. Les cotes bookmaker ne sont pas rapprochées : la value bet n'est pas évaluée.", "small");
-        if (Array.isArray(analysis.unavailableMarkets) && analysis.unavailableMarkets.length) {
-          const unavailable = document.createElement("details");
-          const unavailableSummary = document.createElement("summary");
-          unavailableSummary.textContent = "Marchés non calculés faute de données (" + analysis.unavailableMarkets.length + ")";
-          unavailable.appendChild(unavailableSummary);
-          analysis.unavailableMarkets.slice(0, 12).forEach(item => {
-            addText(unavailable, "p", item.market + " : " + item.note, "small");
-          });
-          comparison.appendChild(unavailable);
-        }
-        card.appendChild(comparison);
-      }
-      const matchStats = analysis.matchStatistics || {};
-      const statLabels = {
-        corners: "corners",
-        shots: "tirs",
-        shotsOnTarget: "tirs cadrés",
-        fouls: "fautes",
-        yellowCards: "cartons jaunes",
-        redCards: "cartons rouges"
-      };
-      const statParts = Object.entries(statLabels)
-        .filter(([key]) => {
-          const metric = matchStats.metrics?.[key];
-          return metric?.status === "available" &&
-            Number.isFinite(Number(metric.expectedTotal));
-        })
-        .map(([key, label]) => {
-          const metric = matchStats.metrics[key];
-          return label + " ≈ " + metric.expectedTotal +
-            " (dom. " + metric.homeAverage + ", n=" + metric.homeSample +
-            " ; ext. " + metric.awayAverage + ", n=" + metric.awaySample + ")";
-        });
-      if (statParts.length) {
-        addText(
-          card,
-          "p",
-          "Contexte statistique historique descriptif (moyennes, pas des pronostics ni des probabilités) : " +
-            statParts.join(" • "),
-          "small"
-        );
-        const statsSourceLink = document.createElement("a");
-        statsSourceLink.href = matchStats.sourceUrl || "https://github.com/oladeeayo/open-matchday";
-        statsSourceLink.target = "_blank";
-        statsSourceLink.rel = "noopener noreferrer";
-        statsSourceLink.textContent = "Source : open-matchday (données et attribution)";
-        card.appendChild(statsSourceLink);
-        addText(
-          card,
-          "p",
-          "Restriction de la source : usage informatif non commercial uniquement. Ne pas redistribuer ces données ni les intégrer à un service payant/commercial sans autorisation des ayants droit et vérification des conditions des fournisseurs d'origine.",
-          "small"
-        );
-      } else if (matchStats.status && !["unsupported_competition", "unavailable"].includes(matchStats.status)) {
-        addText(card, "p", "Statistiques historiques : échantillon insuffisant. Aucune moyenne exploitable n'est affichée.", "small");
-      }
-      const contextual = analysis.contextualAnalysis || {};
-      const evidence = contextual.evidence || {};
-      if (evidence.standings) {
-        const standing = evidence.standings;
-        addText(card, "p", standing.used
-          ? "Classement : domicile " + standing.homePosition + "e (" + standing.homePointsPerGame + " pts/match) • extérieur " + standing.awayPosition + "e (" + standing.awayPointsPerGame + " pts/match)"
-          : "Classement : indisponible ou incomplet.", "small");
-      }
-      if (evidence.headToHead) {
-        const h2h = evidence.headToHead;
-        addText(card, "p", h2h.used
-          ? "Confrontations directes : " + h2h.sample + " matchs récents exploités."
-          : "Confrontations directes : échantillon insuffisant (" + h2h.sample + " match(s)).", "small");
-      }
-      if (evidence.rest) {
-        const rest = evidence.rest;
-        addText(card, "p", rest.used
-          ? "Repos : domicile " + rest.homeDays + " jours • extérieur " + rest.awayDays + " jours."
-          : "Repos : donnée indisponible.", "small");
-      }
-      const news = analysis.newsEvidence || {};
-      if (news.status) {
-        const signals = Array.isArray(news.observations) ? news.observations : [];
-        addText(card, "p", "Actualités d'équipe : " + signals.length + " signal(aux) documentaire(s) • " + (analysis.newsResearch?.searches || []).length + " recherches ciblées.", "small");
-        if (!signals.length) {
-          addText(card, "p", "Aucun signal de presse pertinent trouvé dans la fenêtre analysée ; cela ne prouve pas l'absence de blessés.", "small");
-        }
-        signals.slice(0, 6).forEach(item => {
-          addText(card, "p", item.label + " • " + item.teams.map(team => team === "home" ? "Domicile" : "Extérieur").join(" / ") + " : " + item.title, "small");
-          addText(card, "p", item.source + " • " + formatDate(item.publishedAt) + " • À vérifier", "small");
-          if (item.url && /^https:\/\//i.test(item.url)) {
-            const link = document.createElement("a");
-            link.href = item.url;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-            link.textContent = "Consulter la source";
-            card.appendChild(link);
-          }
-        });
-        addText(card, "p", "Attention : les articles sont des indices de presse non confirmés. Aucune absence ou composition n'est considérée officielle et ces signaux ne modifient pas seuls les probabilités.", "small");
-      }
-      const external = analysis.externalEvidence || {};
-      if (external.status) {
-        addText(card, "p", "Sources externes : " + (external.observations || []).length + " observation(s) • " + (external.independentSourceCount || 0) + " source(s) indépendante(s) • " + (external.consensus || []).length + " consensus multi-sources.", "small");
-        if (external.status === "no_matching_public_observations") {
-          addText(card, "p", "Aucun pronostic externe public correspondant n'a été enregistré.", "small");
-        }
-        (external.observations || []).slice(0, 4).forEach(item => {
-          addText(card, "p", "Source " + item.source + " : " + item.market + " " + item.selection +
-            (item.probability == null ? "" : " • " + item.probability + "%") +
-            (item.odds == null ? "" : " • cote " + item.odds), "small");
-        });
-        (external.consensus || []).slice(0, 3).forEach(item => {
-          addText(card, "p", "Convergence externe : " + item.market + " " + item.selection + " • " + item.independentSources + " sources" + (item.probabilityMean == null ? "" : " • moyenne " + item.probabilityMean + "%"), "small");
-        });
-        if ((external.polls || []).length) {
-          (external.polls || []).slice(0, 2).forEach(poll => addText(card, "p", "Vote public : " + poll.question + " • " + poll.totalVotes + " votes.", "small"));
-        } else {
-          addText(card, "p", "Votes communautaires : aucune observation publique correspondante enregistrée.", "small");
-        }
-        addText(card, "p", "Les signaux externes servent ici à mesurer la convergence ou le désaccord ; ils ne modifient pas encore les probabilités internes.", "small");
-      }
-      const quality = analysis.dataQuality || {};
-      if (quality.scheduleDensity) {
-        const density = quality.scheduleDensity;
-        addText(card, "p", "Calendrier 7 jours : domicile " + density.home7d + " match(s) • extérieur " + density.away7d + " match(s).", "small");
-      }
-      (decision.limitations || []).slice(0, 3).forEach(item => addText(card, "p", "Limite : " + item, "small"));
+
+function localDateKey(value) {
+  const date=new Date(value);if(Number.isNaN(date.getTime()))return "";
+  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+}
+function renderDecisionCard(row,container,compact=false) {
+  const analysis=row.analysis||{},decision=analysis.decision||{},probs=analysis.marketProbabilities||analysis.probabilities||{};
+  const card=document.createElement("div");card.className=compact?"prediction":"card";
+  addText(card,"h3",(row.home_team||"Domicile")+" — "+(row.away_team||"Extérieur"));
+  addText(card,"p","Coup d'envoi : "+formatDate(row.match_start),"small");
+  if(decision.status==="recommended"&&decision.recommendation){const pick=decision.recommendation;addText(card,"p","Sélection principale : "+(pick.label||(pick.market+" — "+pick.selection)),"success");addText(card,"p","Probabilité estimée : "+pick.probability+"% • Confiance : "+(decision.confidence||"non évaluée"),"notice");}
+  else addText(card,"p","Aucun pronostic validé : les seuils de preuve ou la taille minimale de l'échantillon ne sont pas atteints.","notice");
+  if([probs.homeWin,probs.draw,probs.awayWin].every(v=>Number.isFinite(Number(v))))addText(card,"p","1X2 indicatif : domicile "+probs.homeWin+"% • nul "+probs.draw+"% • extérieur "+probs.awayWin+"%","small");
+  const candidates=Array.isArray(analysis.marketCandidates)?analysis.marketCandidates:[];
+  if(candidates.length){const details=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Comparer les marchés calculables ("+candidates.length+")";details.appendChild(summary);candidates.filter(x=>x.primaryEligible!==false).slice(0,12).forEach(item=>addText(details,"p",(item.label||item.market+" — "+item.selection)+" • "+item.probability+"%","small"));card.appendChild(details);}
+  const rowActions=document.createElement("div");rowActions.className="analysis-action-row";
+  const deep=document.createElement("button");deep.className="secondary";deep.textContent="Approfondir cette analyse";
+  const output=document.createElement("div");output.className="analysis-deep-output";deep.addEventListener("click",()=>runDeepAnalysis(row,output));
+  rowActions.appendChild(deep);card.appendChild(rowActions);card.appendChild(output);container.appendChild(card);
+}
+async function loadAnalysisRecords(){
+  const container=document.getElementById("analysis-records-list");if(!container)return;container.textContent="Chargement des analyses...";
+  try{const data=await api("/api/analyses"),rows=(data.analyses||[]).slice(0,30);container.replaceChildren();if(!rows.length){addText(container,"p","Aucune analyse enregistrée. Va dans Matchs, choisis une rencontre puis lance son analyse automatique.","notice");return;}rows.forEach(row=>renderDecisionCard(row,container,false));}
+  catch(error){container.textContent="Impossible de charger les analyses : "+error.message;}
+}
+async function analyzeSingleFixture(fixture,output){
+  if(!fixture||!fixture.id)return;const button=output.querySelector("button");if(button)button.disabled=true;addText(output,"p","Analyse automatique en cours…","loading");
+  try{const result=await api("/api/analyze/batch",{method:"POST",body:JSON.stringify({fixtures:[fixture],offset:0,batchSize:1})});const item=(result.results||[])[0]||{};const message=item.status==="analyzed"?"Analyse terminée et enregistrée.":item.status==="already_analyzed"?"Une analyse existe déjà pour ce match.":(item.error||"Analyse non terminée.");addText(output,"p",message,item.status==="failed"?"error":"success");await loadAnalysisRecords();await loadCouponToday();}
+  catch(error){addText(output,"p","Échec de l'analyse : "+error.message,"error");}finally{if(button)button.disabled=false;}
+}
+async function loadCouponToday(){
+  const container=document.getElementById("coupon-list"),dateLabel=document.getElementById("coupon-date"),button=document.getElementById("coupon-refresh");if(!container)return;if(button)button.disabled=true;
+  container.textContent="Chargement des rencontres et des décisions...";const today=localDateKey(new Date());if(dateLabel)dateLabel.textContent="Date locale : "+new Date().toLocaleDateString("fr-FR");
+  try{
+    const [fixtureData,analysisData]=await Promise.all([api("/api/fixtures"),api("/api/analyses")]);
+    const matches=(fixtureData.response||[]).filter(item=>localDateKey(item.utcDate)===today),byFixture=new Map((analysisData.analyses||[]).map(row=>[String(row.fixture_id||""),row]));
+    container.replaceChildren();if(!matches.length){addText(container,"p","Aucun match programmé aujourd'hui dans les prochaines 48 heures.","notice");return;}
+    matches.sort((a,b)=>new Date(a.utcDate)-new Date(b.utcDate));
+    matches.forEach(fixture=>{
+      const row=byFixture.get("football-data:"+String(fixture.id)),card=document.createElement("div");card.className="card";
+      addText(card,"h3",(fixture.homeTeam?.name||"Domicile")+" — "+(fixture.awayTeam?.name||"Extérieur"));addText(card,"p",(fixture.competition?.name||"Compétition inconnue")+" • "+formatDate(fixture.utcDate),"small");
+      if(row){const decision=row.analysis?.decision||{};if(decision.status==="recommended"&&decision.recommendation){const pick=decision.recommendation;addText(card,"p","Décision principale : "+(pick.label||pick.market+" — "+pick.selection),"success");addText(card,"p","Probabilité : "+pick.probability+"% • Confiance : "+(decision.confidence||"non évaluée"),"notice");}else addText(card,"p","Aucune sélection validée pour ce match.","notice");const deep=document.createElement("button");deep.className="secondary";deep.textContent="Approfondir cette analyse";const output=document.createElement("div");output.className="analysis-deep-output";deep.addEventListener("click",()=>runDeepAnalysis(row,output));card.appendChild(deep);card.appendChild(output);}
+      else{addText(card,"p","Analyse non encore réalisée.","notice");const analyze=document.createElement("button");analyze.textContent="Analyser ce match";analyze.addEventListener("click",()=>analyzeSingleFixture(fixture,card));card.appendChild(analyze);}
       container.appendChild(card);
     });
-  } catch (error) {
-    container.textContent = "Décisions indisponibles : " + error.message;
-  }
+  }catch(error){container.textContent="Impossible de charger le coupon : "+error.message;}finally{if(button)button.disabled=false;}
+}
+async function runDeepAnalysis(row,output){
+  if(!row||!output)return;output.replaceChildren();addText(output,"p","Recherche approfondie en cours : actualités et fournisseurs du hub. Cette action consomme les quotas de recherche.","loading");
+  const home=row.home_team||"",away=row.away_team||"",date=String(row.match_start||new Date().toISOString()).slice(0,10);
+  try{
+    const [research,hub]=await Promise.all([api("/api/research?home="+encodeURIComponent(home)+"&away="+encodeURIComponent(away)),api("/api/providers/football/hub?date="+encodeURIComponent(date))]);
+    output.replaceChildren();const summary=document.createElement("div");summary.className="card";addText(summary,"h3","Complément d'enquête — "+home+" / "+away);addText(summary,"p","Actualités : "+(research.articlesFound||0)+" article(s) • recherches : "+(research.searchesGenerated||0),"notice");addText(summary,"p","Flux fournisseurs disponibles : "+(hub.providers||[]).filter(p=>p.status==="available").length+" / "+(hub.providers||[]).length,"notice");output.appendChild(summary);
+    const providers=document.createElement("div");providers.className="card";addText(providers,"h3","État des fournisseurs");(hub.providers||[]).forEach(p=>{const label=p.status==="available"?"Données reçues":p.status==="stale"?"Données anciennes":p.configured===false?"Clé absente":p.status==="error"?"Erreur":"Aucune donnée";addText(providers,"p",p.provider+" : "+label+(p.error?" — "+p.error:""),"small");if(p.provider==="PlayerElo")addText(providers,"p","PlayerElo fournit des notes de joueurs, pas un calendrier de matchs.","small");});output.appendChild(providers);
+    const articles=document.createElement("div");articles.className="card";addText(articles,"h3","Actualités et sources");(research.articles||[]).slice(0,12).forEach(article=>{const block=document.createElement("div");block.className="article";if(article.link&&String(article.link).startsWith("https://")){const link=document.createElement("a");link.href=article.link;link.target="_blank";link.rel="noopener noreferrer";link.textContent=article.title||"Ouvrir la source";block.appendChild(link);}else addText(block,"strong",article.title||"Article");addText(block,"p",(article.source||"Source inconnue")+" • "+formatDate(article.publishedAt));addText(block,"p",article.description||"Aucun extrait disponible.","small");articles.appendChild(block);});if(!(research.articles||[]).length)addText(articles,"p","Aucun article trouvé. Cela ne prouve pas l'absence d'information.","notice");output.appendChild(articles);
+    addText(output,"p","Limite : ces données sont des éléments de contexte. Elles ne recalculent pas automatiquement les probabilités et ne changent pas la décision principale.","small");
+  }catch(error){output.replaceChildren();addText(output,"p","Approfondissement incomplet : "+error.message,"error");}
+}
+
+async function loadPrimaryDecisions(){
+  const container=document.getElementById("primary-decisions-list");if(!container)return;container.textContent="Chargement des décisions principales...";
+  try{const data=await api("/api/analyses");container.replaceChildren();const rows=(data.analyses||[]).slice(0,12);if(!rows.length){addText(container,"p","Aucune analyse récente.","notice");return;}rows.forEach(row=>renderDecisionCard(row,container,true));}
+  catch(error){container.textContent="Impossible de charger les décisions : "+error.message;}
 }
 
 async function loadPredictions() {
@@ -2529,95 +2405,18 @@ async function loadUsage() {
 // TEST FOURNISSEURS
 // ======================================
 
-async function testProviders() {
-  const button = document.getElementById("providers-button");
-  const container = document.getElementById("providers-list");
-
-  button.disabled = true;
-  container.replaceChildren();
-  addText(container, "p", "Vérification des connexions...", "loading");
-
-  const providers = [
-    {
-      name: "Football-Data.org",
-      path: "/api/providers/football-data/test"
-    },
-    {
-      name: "Football Charts",
-      path: "/api/providers/football-charts/test"
-    },
-    {
-      name: "TheSportsDB",
-      path: "/api/providers/thesportsdb/test"
-    }
-  ];
-
-  try {
-    container.replaceChildren();
-
-    for (const provider of providers) {
-      const row = document.createElement("div");
-      row.className = "provider";
-
-      addText(row, "strong", provider.name);
-      const status = addText(row, "span", "Vérification...", "small");
-      container.appendChild(row);
-
-      try {
-        const data = await api(provider.path);
-
-        if (data.status === "connected") {
-          status.textContent = "Connecté";
-          status.className = "success";
-        } else {
-          status.textContent = "Non connecté";
-          status.className = "error";
-        }
-
-        if (data.competitionsAvailable !== undefined) {
-          addText(
-            container,
-            "p",
-            data.competitionsAvailable + " compétitions disponibles",
-            "small"
-          );
-        }
-
-        if (data.leaguesAvailable !== undefined) {
-          addText(
-            container,
-            "p",
-            data.leaguesAvailable + " ligues disponibles",
-            "small"
-          );
-        }
-
-        if (data.footballLeaguesAvailable !== undefined) {
-          addText(
-            container,
-            "p",
-            data.footballLeaguesAvailable + " ligues de football",
-            "small"
-          );
-        }
-
-      } catch (error) {
-        status.textContent = "Erreur";
-        status.className = "error";
-        addText(container, "p", error.message, "small error");
-      }
-    }
-
-  } finally {
-    button.disabled = false;
-    loadUsage();
-  }
+async function testProviders(){
+  const button=document.getElementById("providers-button"),container=document.getElementById("providers-list");button.disabled=true;container.replaceChildren();addText(container,"p","Vérification des fournisseurs historiques…","loading");
+  const legacy=[{name:"Football-Data.org",path:"/api/providers/football-data/test"},{name:"Football Charts",path:"/api/providers/football-charts/test"},{name:"TheSportsDB",path:"/api/providers/thesportsdb/test"}];
+  try{
+    for(const provider of legacy){const row=document.createElement("div");row.className="provider";addText(row,"strong",provider.name);const status=addText(row,"span","Vérification…","small");container.appendChild(row);try{const data=await api(provider.path);status.textContent=data.status==="connected"?"Connecté":"Non connecté";status.className=data.status==="connected"?"success":"error";const count=data.competitionsAvailable??data.leaguesAvailable??data.footballLeaguesAvailable;if(count!==undefined)addText(container,"p",count+" compétition(s)/ligue(s) disponibles","small");}catch(error){status.textContent="Erreur";status.className="error";addText(container,"p",error.message,"small error");}}
+    addText(container,"h3","Hub centralisé — 8 fournisseurs","green");addText(container,"p","Test réel des flux. Les clés restent uniquement côté Cloudflare.","notice");
+    const hub=await api("/api/providers/football/hub?date="+encodeURIComponent(localDateKey(new Date())));
+    (hub.providers||[]).forEach(p=>{const row=document.createElement("div");row.className="analysis-provider-row";addText(row,"strong",p.provider);const label=p.status==="available"?"Données reçues":p.status==="stale"?"Données anciennes":p.configured===false?"Clé absente":p.status==="error"?"Erreur":"Aucune donnée";addText(row,"span",label,p.status==="available"?"success":p.status==="error"?"error":"small");container.appendChild(row);if(p.error)addText(container,"p",p.error,"small error");if(p.provider==="PlayerElo")addText(container,"p","Source de notes/classement de joueurs ; ce n'est pas un flux de calendrier.","small");});
+    addText(container,"p","Collecte du hub : "+(hub.cached?"cache de 10 minutes":"appel réel")+".","small");
+  }catch(error){addText(container,"p","Le hub centralisé n'a pas pu être testé : "+error.message,"error");}
+  finally{button.disabled=false;loadUsage();}
 }
-
-// ======================================
-// RAPPORTS QUOTIDIENS
-// ======================================
-
 async function loadReports() {
   const container = document.getElementById("reports-list");
   container.textContent = "Chargement des rapports...";
