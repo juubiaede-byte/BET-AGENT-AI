@@ -133,6 +133,7 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
       market,
       selection,
       line: options.line == null ? null : options.line,
+      primaryEligible: options.primaryEligible !== false,
       probability: pct(p / 100),
       label: options.label || (market + " — " + selection),
       source: "poisson_score_distribution",
@@ -156,10 +157,10 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
   for (const line of [0.5, 1.5, 2.5, 3.5, 4.5, 5.5]) {
     const suffix = String(line).replace(".", "");
     add("TOTAL_GOALS", "OVER_" + line, probabilities["over" + suffix], {
-      line, label: "Match : plus de " + line + " but(s)"
+      line, primaryEligible: line !== 0.5, label: "Match : plus de " + line + " but(s)"
     });
     add("TOTAL_GOALS", "UNDER_" + line, probabilities["under" + suffix], {
-      line, label: "Match : moins de " + line + " but(s)"
+      line, primaryEligible: line !== 0.5, label: "Match : moins de " + line + " but(s)"
     });
   }
 
@@ -170,14 +171,14 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
       const suffix = String(line).replace(".", "");
       const market = side === "home" ? "TEAM_GOALS_HOME" : "TEAM_GOALS_AWAY";
       add(market, "OVER_" + line, probabilities[side + "Over" + suffix], {
-        line, label: teamLabel + " : plus de " + line + " but(s)"
+        line, primaryEligible: line !== 0.5, label: teamLabel + " : plus de " + line + " but(s)"
       });
       add(market, "UNDER_" + line, probabilities[side + "Under" + suffix], {
-        line, label: teamLabel + " : moins de " + line + " but(s)"
+        line, primaryEligible: line !== 0.5, label: teamLabel + " : moins de " + line + " but(s)"
       });
     }
     add(side === "home" ? "TEAM_GOALS_HOME" : "TEAM_GOALS_AWAY", "NO_GOAL",
-      probabilities[side + "Under05"], { line: 0.5, label: teamLabel + " ne marque pas" });
+      probabilities[side + "Under05"], { line: 0.5, primaryEligible: false, label: teamLabel + " ne marque pas" });
     add(side === "home" ? "TEAM_GOALS_HOME" : "TEAM_GOALS_AWAY", "WIN_TO_NIL",
       side === "home" ? probabilities.homeWinToNil : probabilities.awayWinToNil,
       { label: teamLabel + " gagne sans encaisser" });
@@ -226,25 +227,66 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     });
   }
 
+  // Handicaps asiatiques : les lignes entières sont conditionnelles au remboursement en cas d'égalité.
+  for (const handicap of [-1.5, -0.5, 0.5, 1.5]) {
+    let homeWinWithHandicap = 0, awayWinWithHandicap = 0, push = 0;
+    for (const score of matrix) {
+      const adjusted = score.home + handicap - score.away;
+      if (adjusted > 0) homeWinWithHandicap += score.probability;
+      else if (adjusted === 0) push += score.probability;
+      else awayWinWithHandicap += score.probability;
+    }
+    const market = "ASIAN_HANDICAP_HOME_" + (handicap > 0 ? "+" : "") + handicap;
+    const decisive = Math.max(1e-12, homeWinWithHandicap + awayWinWithHandicap);
+    add(market, "HOME", pct(homeWinWithHandicap / decisive * 100), {
+      line: handicap, label: "Handicap asiatique domicile " + (handicap > 0 ? "+" : "") + handicap
+    });
+    add(market, "AWAY", pct(awayWinWithHandicap / decisive * 100), {
+      line: handicap, label: "Handicap asiatique extérieur contre " + handicap
+    });
+    if (push > 0) {
+      add(market, "PUSH", pct(push), {
+        line: handicap, label: "Handicap asiatique : remboursement possible"
+      });
+    }
+  }
+
   const unavailableMarkets = [
     { market: "HALF_TIME_RESULT", reason: "DONNEES_DE_MI_TEMPS_REQUISES", note: "Historique séparé première mi-temps requis." },
     { market: "SECOND_HALF_RESULT", reason: "DONNEES_DE_MI_TEMPS_REQUISES", note: "Historique séparé deuxième mi-temps requis." },
     { market: "HALF_TIME_GOALS", reason: "DONNEES_DE_MI_TEMPS_REQUISES", note: "Buts par période requis ; aucune répartition artificielle." },
     { market: "SECOND_HALF_GOALS", reason: "DONNEES_DE_MI_TEMPS_REQUISES", note: "Buts par période requis ; aucune répartition artificielle." },
+    { market: "FIRST_HALF_BTTS", reason: "DONNEES_DE_MI_TEMPS_REQUISES", note: "Buts des deux équipes en première période requis." },
+    { market: "TEAM_SCORES_BOTH_HALVES_HOME", reason: "DONNEES_DE_MI_TEMPS_REQUISES", note: "Buts de l'équipe domicile par période requis." },
+    { market: "TEAM_SCORES_BOTH_HALVES_AWAY", reason: "DONNEES_DE_MI_TEMPS_REQUISES", note: "Buts de l'équipe extérieure par période requis." },
     { market: "HALF_TIME_FULL_TIME", reason: "DONNEES_DE_MI_TEMPS_REQUISES", note: "Scores à la mi-temps et finaux requis." },
+    { market: "MOST_GOALS_HALF", reason: "DONNEES_DE_MI_TEMPS_REQUISES", note: "Buts séparés par période requis." },
     { market: "FIRST_LAST_GOAL", reason: "DONNEES_BUTS_EN_DIRECT_REQUISES", note: "Chronologie des buts requise." },
     { market: "CORNERS_TOTAL", reason: "STATISTIQUES_CORNERS_REQUISES", note: "Historique corners total requis." },
     { market: "CORNERS_HOME", reason: "STATISTIQUES_CORNERS_REQUISES", note: "Historique corners domicile requis." },
     { market: "CORNERS_AWAY", reason: "STATISTIQUES_CORNERS_REQUISES", note: "Historique corners extérieur requis." },
+    { market: "CORNERS_FIRST_HALF", reason: "STATISTIQUES_CORNERS_REQUISES", note: "Historique corners première période requis." },
+    { market: "CORNERS_MOST", reason: "STATISTIQUES_CORNERS_REQUISES", note: "Historique comparatif des corners par équipe requis." },
+    { market: "CORNERS_HANDICAP", reason: "STATISTIQUES_CORNERS_REQUISES", note: "Historique corners par équipe requis." },
     { market: "YELLOW_CARDS", reason: "STATISTIQUES_CARTONS_REQUISES", note: "Historique cartons jaunes requis." },
     { market: "RED_CARDS", reason: "STATISTIQUES_CARTONS_REQUISES", note: "Historique cartons rouges requis." },
+    { market: "CARDS_HOME", reason: "STATISTIQUES_CARTONS_REQUISES", note: "Historique cartons de l'équipe domicile requis." },
+    { market: "CARDS_AWAY", reason: "STATISTIQUES_CARTONS_REQUISES", note: "Historique cartons de l'équipe extérieure requis." },
+    { market: "FIRST_HALF_CARDS", reason: "STATISTIQUES_CARTONS_REQUISES", note: "Historique cartons par période requis." },
+    { market: "PLAYER_CARD", reason: "DONNEES_JOUEURS_REQUISES", note: "Compositions et historique individuel requis." },
     { market: "FOULS_TOTAL", reason: "STATISTIQUES_FAUTES_REQUISES", note: "Historique fautes requis." },
+    { market: "FOULS_HOME", reason: "STATISTIQUES_FAUTES_REQUISES", note: "Historique fautes domicile requis." },
+    { market: "FOULS_AWAY", reason: "STATISTIQUES_FAUTES_REQUISES", note: "Historique fautes extérieur requis." },
     { market: "OFFSIDES_TOTAL", reason: "STATISTIQUES_HORS_JEU_REQUISES", note: "Historique hors-jeu requis." },
+    { market: "OFFSIDES_HOME", reason: "STATISTIQUES_HORS_JEU_REQUISES", note: "Historique hors-jeu domicile requis." },
+    { market: "OFFSIDES_AWAY", reason: "STATISTIQUES_HORS_JEU_REQUISES", note: "Historique hors-jeu extérieur requis." },
     { market: "SHOTS_TOTAL", reason: "STATISTIQUES_TIRS_REQUISES", note: "Historique tirs requis." },
+    { market: "SHOTS_HOME", reason: "STATISTIQUES_TIRS_REQUISES", note: "Historique tirs domicile requis." },
+    { market: "SHOTS_AWAY", reason: "STATISTIQUES_TIRS_REQUISES", note: "Historique tirs extérieur requis." },
     { market: "SHOTS_ON_TARGET", reason: "STATISTIQUES_TIRS_CADRES_REQUISES", note: "Historique tirs cadrés requis." },
     { market: "PENALTY", reason: "EVENEMENTS_PENALTY_REQUIS", note: "Historique des penalties requis." },
-    { market: "SET_PIECE_GOAL", reason: "DETAIL_BUTS_REQUIS", note: "Origine des buts requise." },
-    { market: "PLAYER_CARD", reason: "DONNEES_JOUEURS_REQUISES", note: "Compositions et historique individuel requis." }
+    { market: "HEADER_GOAL", reason: "DETAIL_BUTS_REQUIS", note: "Origine des buts de la tête requise." },
+    { market: "SET_PIECE_GOAL", reason: "DETAIL_BUTS_REQUIS", note: "Origine des buts sur coups de pied arrêtés requise." }
   ];
 
   candidates.sort((a, b) => b.probability - a.probability);
@@ -257,8 +299,7 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     candidate.probability >= minimumProbability &&
     candidate.probability <= maximumProbability &&
     // Exclure strictement les marchés 0,5 de la sélection principale.
-    !(candidate.line === 0.5) &&
-    !(candidate.selection === "OVER_0.5" || candidate.selection === "UNDER_0.5")
+    candidate.primaryEligible !== false
   );
   const best = eligibleCandidates[0] || null;
   const oddsStatus = bookmakerOdds ? "odds_provided_but_not_matched" : "not_provided";
