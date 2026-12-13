@@ -132,7 +132,8 @@ async function collectOne(name, date) {
     if (!key) return resultShape(name, false, null, null, false);
     let url = config.url;
     if (name === "BSD") url += "?date_from=" + date + "&date_to=" + date + "&limit=100";
-    if (name === "PitchAPI" || name === "GOAL API") url += encodeURIComponent(date);
+    if (name === "PitchAPI") url += encodeURIComponent(date) + "?status=all";
+    if (name === "GOAL API") url += encodeURIComponent(date);
     if (name === "Highlightly") url += "?date=" + encodeURIComponent(date);
     if (name === "PlayerElo") url += "?limit=20&offset=0";
     const data = await getJson(url, headersFor(config, key), name);
