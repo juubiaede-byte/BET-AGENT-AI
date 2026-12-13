@@ -9,6 +9,7 @@ on:
       - "wrangler.toml"
       - "package.json"
       - "intelligence.js"
+      - "intelligence-agent.js"
       - ".github/workflows/cloudflare-deploy.yml"
   workflow_dispatch:
 
@@ -25,7 +26,7 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Validate Worker syntax
-        run: node --check server.js && node --check worker.js && node --check intelligence.js
+        run: node --check server.js && node --check worker.js && node --check intelligence.js && node --check intelligence-agent.js
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
         with:

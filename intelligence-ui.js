@@ -10,6 +10,128 @@ async function list(path,id,key){const root=$(id);try{const d=await get(path),ar
 async function performance(){const root=$("intelligence-performance");try{const d=await get("/api/intelligence/performance");root.replaceChildren();(d.performance||[]).forEach(x=>{const c=card(root,x.source);add(c,"p","Réglés : "+x.settled+" • gagnés : "+x.won+" • perdus : "+x.lost+" • en attente : "+x.pending,"notice");add(c,"p","Réussite : "+(x.hitRate==null?"—":x.hitRate+"%"),"notice");if(x.sampleWarning)add(c,"p",x.sampleWarning,"small");});if(!d.performance.length)add(root,"p","Aucune performance calculable.","notice");}catch(e){root.textContent=e.message;}}
 async function compare(){const q=$("intelligence-event").value.trim(),root=$("intelligence-comparison");if(!q){root.textContent="Indique un match.";return;}try{const d=await get("/api/intelligence/compare?event="+encodeURIComponent(q));root.replaceChildren();add(root,"p",d.results+" pronostics trouvés.","notice");d.comparisons.forEach(g=>{const c=card(root,g.market+" — "+g.selection);g.sources.forEach(s=>add(c,"p",s.name+" • cote "+(s.odds||"—")+" • probabilité "+(s.probability==null?"—":s.probability+"%")+" • "+date(s.publishedAt),"small"));});add(root,"p",d.note,"notice");}catch(e){root.textContent=e.message;}}
 async function sources(){const root=$("intelligence-sources");try{const d=await get("/api/intelligence/sources"),arr=d.sources||[];root.replaceChildren();if(!arr.length){add(root,"p","Aucun site enregistré pour le moment. Les sources autorisées apparaîtront ici dès leur enregistrement.","notice");return;}arr.forEach(x=>{const c=card(root,x.name||"Source sans nom");add(c,"p","Type : "+(x.source_type||"non précisé")+" • Statut : "+(x.status||"à vérifier")+" • Accès : "+(x.access_mode||"non précisé"),"notice");if(x.homepage_url){const a=document.createElement("a");a.href=x.homepage_url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Ouvrir le site";c.appendChild(a);}if(x.notes)add(c,"p",x.notes,"small");});}catch(e){root.textContent=e.message;}}
+
+async function agentRequest(path, options={}) {
+  if (!API) throw Error("Adresse du serveur Cloudflare non configurée.");
+  const response = await fetch(API + path, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw Error(data.error || "HTTP " + response.status);
+  return data;
+}
+function renderAgentObservations(root, observations) {
+  root.replaceChildren();
+  if (!observations.length) {
+    add(root, "p", "Aucune observation enregistrée pour le moment.", "notice");
+    return;
+  }
+  observations.forEach(item => {
+    const event = item.event || {};
+    const c = card(root, (event.home || "Domicile") + " — " + (event.away || "Extérieur"));
+    add(c, "p", "Collecte : " + date(item.collectedAt) + " • Articles : " + (item.articlesFound || 0), "notice");
+    add(c, "p", item.verdict || "Éléments de veille à vérifier.", "small");
+    (item.articles || []).slice(0, 8).forEach(article => {
+      const row = document.createElement("div");
+      row.className = "notice";
+      add(row, "strong", article.title || "Article sans titre");
+      add(row, "p", (article.source || "Source inconnue") + " • " + date(article.publishedAt), "small");
+      if (article.description) add(row, "p", article.description, "small");
+      if (article.signals?.length) add(row, "p", "Signaux : " + article.signals.join(" • "), "small");
+      if (article.googleNewsUrl && /^https:\/\/news\.google\.com\//i.test(article.googleNewsUrl)) {
+        const link = document.createElement("a");
+        link.href = article.googleNewsUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Ouvrir la référence Google Actualités";
+        row.appendChild(link);
+      }
+      c.appendChild(row);
+    });
+    (item.errors || []).forEach(error => add(c, "p", "Recherche " + error.category + " : " + error.message, "small error"));
+  });
+}
+async function loadAgentStatus(root) {
+  try {
+    const status = await agentRequest("/api/intelligence/agent/status");
+    add(root, "p", "Agent : " + status.status + " • Stockage : " + status.storage + " • Maximum : " + status.maxEventsPerRun + " matchs/collecte", "notice");
+    add(root, "p", "Mode : " + status.mode + " • Dernière collecte : " + date(status.lastRunAt), "small");
+    add(root, "p", (status.limitations || []).join(" "), "small");
+  } catch (error) {
+    add(root, "p", "État agent indisponible : " + error.message, "error");
+  }
+}
+async function initAgent() {
+  const section = $("intelligence");
+  if (!section || $("intelligence-agent-panel")) return;
+  const panel = document.createElement("div");
+  panel.className = "card";
+  panel.id = "intelligence-agent-panel";
+  const heading = add(panel, "h3", "🤖 Agent autonome de veille externe", "green");
+  add(panel, "p", "Recherche publique de références sur les pronostics, cotes, votes et actualités. Les éléments trouvés restent des preuves à vérifier : ils ne deviennent jamais automatiquement des pronostics validés.", "notice");
+  const controls = document.createElement("div");
+  const run = document.createElement("button");
+  run.type = "button";
+  run.textContent = "Lancer la collecte automatique";
+  const refresh = document.createElement("button");
+  refresh.type = "button";
+  refresh.textContent = "Actualiser les observations";
+  controls.append(run, refresh);
+  panel.appendChild(controls);
+  const status = document.createElement("div");
+  const output = document.createElement("div");
+  panel.append(status, output);
+  section.prepend(panel);
+  await loadAgentStatus(status);
+  try {
+    const recent = await agentRequest("/api/intelligence/agent/recent");
+    renderAgentObservations(output, recent.observations || []);
+  } catch (error) {
+    add(output, "p", error.message, "error");
+  }
+  refresh.addEventListener("click", async () => {
+    status.replaceChildren();
+    output.replaceChildren();
+    await loadAgentStatus(status);
+    try {
+      const recent = await agentRequest("/api/intelligence/agent/recent");
+      renderAgentObservations(output, recent.observations || []);
+    } catch (error) {
+      add(output, "p", error.message, "error");
+    }
+  });
+  run.addEventListener("click", async () => {
+    run.disabled = true;
+    run.textContent = "Collecte en cours…";
+    status.replaceChildren();
+    output.replaceChildren();
+    add(status, "p", "Récupération des prochains matchs puis recherche de sources publiques…", "loading");
+    try {
+      const fixtures = await agentRequest("/api/fixtures");
+      const events = (fixtures.response || []).slice(0, 5).map(match => ({
+        home: match.homeTeam?.name,
+        away: match.awayTeam?.name,
+        competition: match.competition?.name,
+        kickoff: match.utcDate
+      })).filter(match => match.home && match.away);
+      if (!events.length) throw Error("Aucun match programmé disponible. Vérifie la connexion Football-Data.org.");
+      const result = await agentRequest("/api/intelligence/agent/run", {
+        method: "POST",
+        body: JSON.stringify({ events })
+      });
+      add(status, "p", "Collecte terminée : " + result.eventsProcessed + " matchs • " + result.articlesFound + " références trouvées.", "success");
+      renderAgentObservations(output, result.observations || []);
+    } catch (error) {
+      add(status, "p", "Collecte non terminée : " + error.message, "error");
+    } finally {
+      run.disabled = false;
+      run.textContent = "Lancer la collecte automatique";
+      await loadAgentStatus(status);
+    }
+  });
+}
+
 function refresh(){overview();sources();list("/api/intelligence/predictions","intelligence-predictions","predictions");list("/api/intelligence/coupons","intelligence-coupons","coupons");list("/api/intelligence/polls","intelligence-polls","polls");performance();}
-document.addEventListener("DOMContentLoaded",()=>{$("intelligence-refresh").addEventListener("click",refresh);$("intelligence-compare").addEventListener("click",compare);refresh();});
+document.addEventListener("DOMContentLoaded",()=>{$("intelligence-refresh").addEventListener("click",refresh);$("intelligence-compare").addEventListener("click",compare);refresh();initAgent();});
 })();

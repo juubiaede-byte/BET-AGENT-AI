@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - run: node --check server.js && node --check intelligence.js && node --check intelligence-ui.js && node --check scripts/smoke-worker.mjs && node --check scripts/check-frontend.mjs
+      - run: node --check server.js && node --check intelligence.js && node --check intelligence-agent.js && node --check intelligence-ui.js && node --check scripts/run-intelligence-agent.mjs && node --check scripts/smoke-worker.mjs && node --check scripts/check-frontend.mjs
       - run: node scripts/check-frontend.mjs
       - run: npx wrangler deploy --dry-run
       - run: node scripts/smoke-worker.mjs
