@@ -1,5 +1,4 @@
 "use strict";
-
 const crypto = require("crypto");
 
 module.exports = function registerIntelligenceAgent(app) {
@@ -11,12 +10,9 @@ module.exports = function registerIntelligenceAgent(app) {
   let lastRunAt = 0;
   let running = false;
 
-  const fail = (message, status = 400) =>
-    Object.assign(new Error(message), { status });
-
+  const fail = (message, status = 400) => Object.assign(new Error(message), { status });
   const clean = value => String(value || "").replace(/\s+/g, " ").trim();
-  const hash = value =>
-    crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const hash = value => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
   async function db(path, options = {}) {
     if (!base || !key) throw fail("Supabase non configuré : l'agent ne peut pas conserver ses observations.", 503);
@@ -39,9 +35,9 @@ module.exports = function registerIntelligenceAgent(app) {
 
   function decode(value = "") {
     return String(value)
-      .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
       .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
-      .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
       .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
       .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
       .replace(/&amp;/g, "&");
@@ -49,11 +45,11 @@ module.exports = function registerIntelligenceAgent(app) {
 
   function tag(block, name) {
     const match = block.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">", "i"));
-    return match ? decode(match[1].replace(/<[^>]*>/g, " ")).replace(/\\s+/g, " ").trim() : "";
+    return match ? decode(match[1].replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim() : "";
   }
 
   function parseRss(xml) {
-    const blocks = xml.match(/<item\\b[^>]*>[\\s\\S]*?<\\/item>/gi) || [];
+    const blocks = xml.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
     return blocks.map(block => {
       const title = tag(block, "title");
       const link = tag(block, "link");
@@ -75,17 +71,12 @@ module.exports = function registerIntelligenceAgent(app) {
         signals,
         evidenceOnly: true
       };
-    }).filter(item =>
-      item.title &&
-      item.googleNewsUrl &&
-      /^https:\\/\\/news\\.google\\.com\\//i.test(item.googleNewsUrl)
-    );
+    }).filter(item => item.title && item.googleNewsUrl && /^https:\/\/news\.google\.com\//i.test(item.googleNewsUrl));
   }
 
   async function search(query) {
     const params = new URLSearchParams({ q: query, hl: "fr", gl: "FR", ceid: "FR:fr" });
-    const url = "https://news.google.com/rss/search?" + params.toString();
-    const response = await fetch(url, {
+    const response = await fetch("https://news.google.com/rss/search?" + params.toString(), {
       headers: {
         "User-Agent": "BET-AGENT-AI/4.6 (+public RSS research)",
         Accept: "application/rss+xml, application/xml, text/xml"
@@ -124,13 +115,9 @@ module.exports = function registerIntelligenceAgent(app) {
 
   app.get("/api/intelligence/agent/recent", async (req, res) => {
     try {
-      const rows = await db(
-        "api_cache?provider=eq.INTELLIGENCE_AGENT&select=cache_key,data,created_at,expires_at&order=created_at.desc&limit=20"
-      );
+      const rows = await db("api_cache?provider=eq.INTELLIGENCE_AGENT&select=cache_key,data,created_at,expires_at&order=created_at.desc&limit=20");
       const now = Date.now();
-      const observations = rows
-        .filter(row => !row.expires_at || new Date(row.expires_at).getTime() > now)
-        .map(row => row.data);
+      const observations = rows.filter(row => !row.expires_at || new Date(row.expires_at).getTime() > now).map(row => row.data);
       res.json({ observations, count: observations.length });
     } catch (error) {
       res.status(error.status || 500).json({ error: error.message, observations: [] });
@@ -145,23 +132,18 @@ module.exports = function registerIntelligenceAgent(app) {
         throw fail("Protection anti-abus : nouvelle collecte possible dans environ " + remaining + " minute(s).", 429);
       }
       if (!base || !key) throw fail("Supabase non configuré : ajoute les secrets côté Cloudflare.", 503);
-
       const events = Array.isArray(req.body && req.body.events) ? req.body.events.slice(0, MAX_EVENTS) : [];
       if (!events.length) throw fail("Aucun match transmis à l'agent.", 400);
 
       const normalized = events.map(event => {
         const home = clean(event.home).slice(0, 100);
         const away = clean(event.away).slice(0, 100);
-        if (!home || !away || home.toLowerCase() === away.toLowerCase()) {
-          throw fail("Un match transmis contient des équipes invalides.", 400);
-        }
+        if (!home || !away || home.toLowerCase() === away.toLowerCase()) throw fail("Un match transmis contient des équipes invalides.", 400);
         return {
           home,
           away,
           competition: clean(event.competition).slice(0, 120) || null,
-          kickoff: event.kickoff && !Number.isNaN(Date.parse(event.kickoff))
-            ? new Date(event.kickoff).toISOString()
-            : null
+          kickoff: event.kickoff && !Number.isNaN(Date.parse(event.kickoff)) ? new Date(event.kickoff).toISOString() : null
         };
       });
 
@@ -169,18 +151,11 @@ module.exports = function registerIntelligenceAgent(app) {
       lastRunAt = Date.now();
       const startedAt = new Date().toISOString();
       const results = [];
-
       try {
         for (const event of normalized) {
           const queries = [
-            {
-              category: "Pronostics, cotes et analyses publiques",
-              query: '"' + event.home + '" "' + event.away + '" football prediction OR pronostic OR odds OR cotes'
-            },
-            {
-              category: "Votes, consensus et actualités d'effectif",
-              query: '"' + event.home + '" "' + event.away + '" football vote OR poll OR consensus OR injury OR blessure'
-            }
+            { category: "Pronostics, cotes et analyses publiques", query: '"' + event.home + '" "' + event.away + '" football prediction OR pronostic OR odds OR cotes' },
+            { category: "Votes, consensus et actualités d'effectif", query: '"' + event.home + '" "' + event.away + '" football vote OR poll OR consensus OR injury OR blessure' }
           ];
           const collected = [];
           const errors = [];
@@ -210,12 +185,11 @@ module.exports = function registerIntelligenceAgent(app) {
             verdict: "VEILLE — éléments à vérifier, pas des pronostics validés.",
             confidence: "non calculée"
           };
-          const cacheKey = "INTELLIGENCE_AGENT:" + observation.id;
           await db("api_cache?on_conflict=cache_key", {
             method: "POST",
             headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
             body: JSON.stringify({
-              cache_key: cacheKey,
+              cache_key: "INTELLIGENCE_AGENT:" + observation.id,
               provider: "INTELLIGENCE_AGENT",
               data: observation,
               created_at: startedAt,
