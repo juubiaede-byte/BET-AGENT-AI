@@ -72,21 +72,18 @@ function chooseOddsAwareDecision(candidates, options = {}) {
     candidate.primaryEligible !== false &&
     Number(candidate.probability) >= minimumProbability &&
     Number(candidate.probability) <= 100 &&
-    Number(candidate.odds) >= MIN_PRIMARY_ODDS &&
-    Number(candidate.edgePercentagePoints) > 0 &&
-    Number(candidate.expectedReturnPercent) > 0
+    Number(candidate.odds) >= MIN_PRIMARY_ODDS
   );
-  // La sélection n'est pas celle qui affiche simplement le plus haut taux :
-  // on privilégie l'avantage estimé, puis la probabilité, puis le prix.
+  // Les cotes ne classent pas les pronostics : elles ne servent qu'au filtre 1,20.
+  // Le classement repose sur les probabilités issues du modèle sportif indépendant.
   eligible.sort((a, b) =>
-    (b.expectedReturnPercent - a.expectedReturnPercent) ||
-    (b.edgePercentagePoints - a.edgePercentagePoints) ||
+    (Number(b.evidenceScore || b.supportScore || 0) - Number(a.evidenceScore || a.supportScore || 0)) ||
     (b.probability - a.probability)
   );
   const recommendation = eligible[0] || null;
   return {
     candidates: enriched.sort((a, b) =>
-      (Number(b.expectedReturnPercent ?? -Infinity) - Number(a.expectedReturnPercent ?? -Infinity)) ||
+      (Number(b.evidenceScore || b.supportScore || 0) - Number(a.evidenceScore || a.supportScore || 0)) ||
       (Number(b.probability || 0) - Number(a.probability || 0))
     ),
     recommendation,
