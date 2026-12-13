@@ -1385,9 +1385,17 @@ calculation: {
     "Moyenne entre buts marqués à l'extérieur par l'équipe visiteuse et buts encaissés à domicile par l'équipe qui reçoit."  
 },  
 
-forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
+forecastResearch,
 
-outcomeBasinAtlas: buildOutcomeBasinAtlas({ expectedGoals: { home: expectedHome, away: expectedAway } }),
+outcomeBasinAtlas,
+
+monteCarlo,
+
+discoveryResearch,
+
+modelDisagreement,
+
+researchPriority,
 
 warning:
   "Estimation statistique basée sur les résultats fournis. Elle ne garantit pas le résultat."
