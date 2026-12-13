@@ -55,7 +55,7 @@ jobs:
             });
           }
           const stop = () => {
-            if (child.exitCode === null) child.kill("SIGTERM");
+            try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGTERM"); }
           };
           (async () => {
             const deadline = Date.now() + 20000;
