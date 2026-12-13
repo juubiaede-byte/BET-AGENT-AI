@@ -37,8 +37,17 @@ function buildProviderFusion({ fixture, collection, normalizeName }) {
       && Math.abs(candidateTime - kickoff.getTime()) <= 3 * 60 * 60 * 1000;
   }) || null;
 
-  const observations = match && Array.isArray(match.sourceObservations) ? match.sourceObservations : [];
-  const kickoffTimes = observations.map(item => new Date(item.kickoff).getTime()).filter(Number.isFinite);
+  const rawObservations = match && Array.isArray(match.sourceObservations) ? match.sourceObservations : [];
+  const observations = rawObservations.slice(0, 8).map(item => ({
+    provider: item.provider,
+    sourceId: item.sourceId || null,
+    kickoff: item.kickoff || null,
+    competition: item.competition || null,
+    status: item.status || null,
+    score: item.score || null,
+    evidencePreview: item.evidence == null ? null : JSON.stringify(item.evidence).slice(0, 800)
+  }));
+  const kickoffTimes = observations.map(item => item.kickoff ? new Date(item.kickoff).getTime() : NaN).filter(Number.isFinite);
   const scoreValues = Array.from(new Set(observations.map(item => scoreKey(item.score)).filter(Boolean)));
   const kickoffSpreadMinutes = kickoffTimes.length > 1
     ? Math.round((Math.max(...kickoffTimes) - Math.min(...kickoffTimes)) / 60000) : 0;
