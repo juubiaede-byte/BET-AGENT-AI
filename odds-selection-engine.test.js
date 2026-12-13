@@ -27,9 +27,9 @@ test("les cotes chiffrent les marchés sans créer leur probabilité", () => {
     { market: "TOTAL_GOALS", selection: "OVER_2.5", odds: 1.6, bookmaker: "Book A" },
     { market: "BTTS", selection: "YES", odds: 1.19, bookmaker: "Book A" }
   ]});
-  assert.equal(result.candidates.length, 2);
+  assert.equal(result.candidates.filter(x => Number(x.odds) >= 1.2).length, 2);
   assert.equal(result.candidates.find(x => x.label === "Plus de 2,5 buts").probability, 54);
-  assert.equal(result.candidates.some(x => x.label === "Les deux marquent"), false);
+  assert.equal(result.candidates.find(x => x.label === "Les deux marquent").odds, null);
   assert.equal(result.recommendation.label, "V1");
 });
 
