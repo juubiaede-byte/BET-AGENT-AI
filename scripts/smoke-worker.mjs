@@ -34,6 +34,23 @@ async function main() {
           throw new Error("Réponse inattendue du Worker : " + body);
         }
         console.log("Worker Express opérationnel :", body);
+        const checks = [
+          { path: "/api/live", expectedStatus: 503, label: "LIVE route/configuration guard" },
+          { path: "/api/intelligence/overview", expectedStatus: 503, label: "Intelligence route/configuration guard" }
+        ];
+        for (const check of checks) {
+          const route = await fetch("http://127.0.0.1:8787" + check.path, {
+            signal: AbortSignal.timeout(3000)
+          });
+          if (route.status !== check.expectedStatus) {
+            throw new Error(check.label + ": HTTP " + route.status + ", attendu " + check.expectedStatus);
+          }
+          const payload = await route.json();
+          if (!payload || typeof payload !== "object" || !payload.error) {
+            throw new Error(check.label + ": réponse d'erreur structurée absente");
+          }
+          console.log("Route vérifiée :", check.path, route.status);
+        }
         return;
       }
     } catch (error) {
