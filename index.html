@@ -1871,6 +1871,12 @@ async function loadPrimaryDecisions() {
         .map(([key, label]) => label + " ≈ " + matchStats.metrics[key].expectedTotal);
       if (statParts.length) {
         addText(card, "p", "Moyennes historiques (open-matchday) : " + statParts.join(" • ") + ". Ce ne sont pas encore des probabilités de marché.", "small");
+        const statsSourceLink = document.createElement("a");
+        statsSourceLink.href = matchStats.sourceUrl || "https://github.com/oladeeayo/open-matchday";
+        statsSourceLink.target = "_blank";
+        statsSourceLink.rel = "noopener noreferrer";
+        statsSourceLink.textContent = "Source des statistiques historiques";
+        card.appendChild(statsSourceLink);
       } else if (matchStats.status && !["unsupported_competition", "unavailable"].includes(matchStats.status)) {
         addText(card, "p", "Statistiques historiques : échantillon insuffisant pour calculer des moyennes fiables.", "small");
       }
