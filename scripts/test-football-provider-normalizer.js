@@ -22,6 +22,32 @@ const result = normalizeProviderMatches([
     }] }
   },
   {
+    provider: "GOAL API", status: "available",
+    data: { data: [{
+      id: "goal-7", homeTeam: { name: "Paris Saint-Germain" },
+      awayTeam: { name: "Olympique Marseille" },
+      kickoffUtc: "2026-12-13T19:30:00Z"
+    }] }
+  },
+  {
+    provider: "PitchAPI", status: "available",
+    data: { matches: [{
+      id: "pitch-8", home_team: { name: "Paris Saint-Germain" },
+      away_team: { name: "Olympique Marseille" },
+      time_utc: "2026-12-13T20:45:00Z"
+    }] }
+  },
+  {
+    provider: "Highlightly", status: "available",
+    data: { data: [{
+      id: 9, homeTeam: { name: "Paris Saint-Germain" },
+      awayTeam: { name: "Olympique Marseille" },
+      date: "2026-12-13T21:00:00Z",
+      league: { name: "Ligue 1" },
+      state: { description: "Not started", score: { current: "0 - 0" } }
+    }] }
+  },
+  {
     provider: "SportScore", status: "available",
     data: { matches: [{
       id: "other", homeTeam: { name: "Paris Saint-Germain" },
@@ -39,10 +65,10 @@ assert.equal(result.count, 2);
 assert.equal(result.matchedAcrossProviders, 1);
 const matched = result.matches.find(match => match.providerCount === 2);
 assert.ok(matched);
-assert.deepEqual(matched.providers.sort(), ["BSD", "Skorbot"]);
+assert.deepEqual(matched.providers.sort(), ["BSD", "GOAL API", "Highlightly", "PitchAPI", "Skorbot"]);
 assert.equal(matched.matchQuality, "strong_multi_provider_match");
 assert.equal(matched.competition, "Ligue 1");
-assert.equal(matched.sourceObservations.length, 2);
+assert.equal(matched.sourceObservations.length, 5);
 assert.ok(!result.matches.some(match => match.providers.includes("PlayerElo")));
 
 const noTime = normalizeProviderMatches([
