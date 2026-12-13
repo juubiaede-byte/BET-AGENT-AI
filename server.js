@@ -260,7 +260,7 @@ async function getCache(key) {
 const encoded = encodeURIComponent(key);
 
 const rows = await dbRequest(
-api_cache?cache_key=eq.${encoded}&select=data,expires_at&limit=1
+`api_cache?cache_key=eq.${encoded}&select=data,expires_at&limit=1`
 );
 
 if (!rows.length) return null;
@@ -269,7 +269,7 @@ const item = rows[0];
 
 if (new Date(item.expires_at).getTime() <= Date.now()) {
 await dbRequest(
-api_cache?cache_key=eq.${encoded},
+`api_cache?cache_key=eq.${encoded}`, 
 { method: "DELETE" }
 );
 return null;
@@ -363,7 +363,7 @@ throw httpError(
 }
 
 return trackedFetch(
-https://api.football-data.org/v4/${endpoint},
+`https://api.football-data.org/v4/${endpoint}`, 
 "FOOTBALL_DATA",
 {
 headers: {
@@ -425,11 +425,11 @@ throw httpError(
 }
 
 return trackedFetch(
-https://footballcharts-backend.onrender.com/api/v1/${endpoint},
+`https://footballcharts-backend.onrender.com/api/v1/${endpoint}`, 
 "FOOTBALL_CHARTS",
 {
 headers: {
-Authorization: Bearer ${FOOTBALL_CHARTS_KEY}
+Authorization: `Bearer ${FOOTBALL_CHARTS_KEY}`
 }
 },
 CACHE_CATALOG_MS
@@ -471,7 +471,7 @@ quotas: await getUsage().catch(() => null)
 
 async function theSportsDBFetch(endpoint) {
 const url =
-https://www.thesportsdb.com/api/v1/json/${THESPORTSDB_KEY}/${endpoint};
+`https://www.thesportsdb.com/api/v1/json/${THESPORTSDB_KEY}/${endpoint}`;
 
 return trackedFetch(
 url,
@@ -849,7 +849,7 @@ ceid: "FR:fr"
 });
 
 const url =
-https://news.google.com/rss/search?${params.toString()};
+`https://news.google.com/rss/search?${params.toString()}`;
 
 const controller = new AbortController();
 const timeout = setTimeout(
