@@ -2099,6 +2099,31 @@ async function loadPrimaryDecisions() {
           "small"
         );
       }
+      const candidates = Array.isArray(analysis.marketCandidates) ? analysis.marketCandidates : [];
+      if (candidates.length) {
+        const comparison = document.createElement("details");
+        comparison.className = "card";
+        const summary = document.createElement("summary");
+        summary.textContent = "Comparer les marchés calculables (" + candidates.length + ")";
+        comparison.appendChild(summary);
+        const eligibleForDisplay = candidates.filter(item => item.primaryEligible !== false);
+        eligibleForDisplay.slice(0, 12).forEach(item => {
+          addText(comparison, "p", (item.label || (item.market + " — " + item.selection)) +
+            " • " + item.probability + "%", "small");
+        });
+        addText(comparison, "p", "Les marchés à 0,5 but sont exclus de la sélection principale. Les cotes bookmaker ne sont pas rapprochées : la value bet n'est pas évaluée.", "small");
+        if (Array.isArray(analysis.unavailableMarkets) && analysis.unavailableMarkets.length) {
+          const unavailable = document.createElement("details");
+          const unavailableSummary = document.createElement("summary");
+          unavailableSummary.textContent = "Marchés non calculés faute de données (" + analysis.unavailableMarkets.length + ")";
+          unavailable.appendChild(unavailableSummary);
+          analysis.unavailableMarkets.slice(0, 12).forEach(item => {
+            addText(unavailable, "p", item.market + " : " + item.note, "small");
+          });
+          comparison.appendChild(unavailable);
+        }
+        card.appendChild(comparison);
+      }
       const matchStats = analysis.matchStatistics || {};
       const statLabels = {
         corners: "corners",

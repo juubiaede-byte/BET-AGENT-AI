@@ -1617,6 +1617,10 @@ decision: decisionModel.decision,
 
 marketProbabilities: decisionModel.probabilities,
 
+marketCandidates: decisionModel.candidates,
+
+unavailableMarkets: decisionModel.unavailableMarkets,
+
 expectedGoals: {  
   home: Number(expectedHome.toFixed(2)),  
   away: Number(expectedAway.toFixed(2))  
