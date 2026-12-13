@@ -1081,7 +1081,7 @@ message: error.message
 });
 
 // =====================================
-// MATCHS DANS LES 12 PROCHAINES HEURES
+// MATCHS DANS LES 48 PROCHAINES HEURES
 // =====================================
 
 app.get("/api/fixtures", async (req, res) => {
@@ -1090,7 +1090,7 @@ await scheduledCleanup();
 
 const now = new Date();  
 const end = new Date(  
-  now.getTime() + 12 * 60 * 60 * 1000  
+  now.getTime() + 48 * 60 * 60 * 1000  
 );  
 
 const dateFrom = now.toISOString().slice(0, 10);  
@@ -1116,7 +1116,7 @@ res.json({
   provider: "Football-Data.org",  
   results: fixtures.length,  
   response: fixtures,  
-  windowHours: 12,  
+  windowHours: 48,  
   cache: result.fromCache,  
   quotas: await getUsage()  
 });
