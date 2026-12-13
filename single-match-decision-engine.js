@@ -313,7 +313,7 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     : (eligibleCandidates[0] || null);
   const oddsStatus = oddsAvailable ? "matched_and_compared" : "not_provided";
   const eligible = sampleAdequate && Boolean(best);
-  const oddsEligible = oddsAvailable ? Boolean(best) : eligible;
+  const oddsEligible = oddsAvailable ? (sampleAdequate && Boolean(best)) : eligible;
   const recommendation = oddsEligible ? {
     market: best.market,
     selection: best.selection,
