@@ -4,6 +4,9 @@ const registerIntelligence = require("./intelligence");
 const registerIntelligenceAgent = require("./intelligence-agent");
 const buildForecastResearch = require("./forecast-research-engine");
 const buildOutcomeBasinAtlas = require("./outcome-basin-atlas");
+const { evaluateHistoricalPredictions } = require("./historical-evaluation-engine");
+const { buildModelDisagreement } = require("./model-disagreement-engine");
+const { auditDataQuality } = require("./data-quality-audit");
 
 const app = express();
 app.use(cors());
@@ -2571,6 +2574,68 @@ endpoints: [
 "/api/usage"
 ]
 });
+});
+
+// =====================================
+ // LABORATOIRES : EVALUATION, DESACCORD, QUALITE
+ // Routes en lecture seule, sans nouvelle table ni fournisseur.
+ // =====================================
+
+app.get("/api/laboratory/evaluation", async (req, res) => {
+  try {
+    const limit = Math.min(10000, Math.max(1, Number(req.query.limit) || 10000));
+    const rows = await dbRequest("predictions?select=fixture_id,match_start,market,selection,probability,status,actual_selection&order=match_start.asc&limit=" + limit);
+    res.json({
+      app: "BET AGENT AI",
+      laboratory: "historical-evaluation",
+      evaluation: evaluateHistoricalPredictions(rows),
+      generatedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message, laboratory: "historical-evaluation" });
+  }
+});
+
+app.get("/api/laboratory/data-quality", async (req, res) => {
+  try {
+    const [predictions, analyses] = await Promise.all([
+      dbRequest("predictions?select=prediction_key,fixture_id,match_start,probability,status,actual_selection&limit=10000"),
+      dbRequest("match_analyses?select=analysis&limit=1000").catch(() => [])
+    ]);
+    res.json({
+      app: "BET AGENT AI",
+      laboratory: "data-quality-audit",
+      audit: auditDataQuality(predictions, analyses),
+      generatedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message, laboratory: "data-quality-audit" });
+  }
+});
+
+app.get("/api/laboratory/model-disagreement", async (req, res) => {
+  try {
+    const fixtureId = String(req.query.fixtureId || "").trim();
+    if (fixtureId.length > 160) throw httpError("Identifiant de match invalide.", 400);
+    const filter = fixtureId
+      ? "match_analyses?fixture_id=eq." + encodeURIComponent(fixtureId) + "&select=fixture_id,home_team,away_team,analysis,created_at&order=created_at.desc&limit=1"
+      : "match_analyses?select=fixture_id,home_team,away_team,analysis,created_at&order=created_at.desc&limit=25";
+    const rows = await dbRequest(filter);
+    res.json({
+      app: "BET AGENT AI",
+      laboratory: "model-disagreement",
+      results: rows.map(row => ({
+        fixtureId: row.fixture_id,
+        home: row.home_team,
+        away: row.away_team,
+        createdAt: row.created_at,
+        comparison: buildModelDisagreement(row.analysis || {})
+      })),
+      note: "Comparaison descriptive des moteurs disponibles ; aucune cote de marché n'est inventée."
+    });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message, laboratory: "model-disagreement" });
+  }
 });
 
 // =====================================
