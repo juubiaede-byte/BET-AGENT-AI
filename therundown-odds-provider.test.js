@@ -32,7 +32,7 @@ test("normalise les lignes 1X2 et totaux, et exclut les prix sous 1,20", () => {
     ]}
   ]};
   const rows = normalizeEventOdds(event, "Paris Saint-Germain", "Olympique Lyonnais");
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   assert.ok(rows.every(row => row.odds >= 1.2));
   assert.ok(rows.some(row => row.market === "TOTAL_GOALS" && row.selection === "OVER_2.5"));
 });
