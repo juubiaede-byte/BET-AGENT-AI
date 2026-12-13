@@ -134,6 +134,8 @@ a{overflow-wrap:anywhere}
 <div class="card">
 <p class="label">RENCONTRES À VENIR</p>
 <p class="notice">Matchs récupérés depuis Football-Data.org dans les 48 prochaines heures.</p>
+<button id="analyze-all-button" onclick="analyzeAllMatches()">Lancer l'analyse de tous les matchs</button>
+<div id="analyze-all-status" class="notice" aria-live="polite">Aucune analyse groupée lancée.</div>
 <button id="refresh-button" onclick="loadMatches()">Actualiser les matchs</button>
 </div>
 <div id="matches-list"><div class="loading">Chargement des matchs...</div></div>
@@ -624,6 +626,30 @@ async function loadLive() {
 // ======================================
 // MATCHS
 // ======================================
+
+
+async function analyzeAllMatches(){
+ const button=document.getElementById("analyze-all-button"),output=document.getElementById("analyze-all-status");
+ button.disabled=true;output.textContent="Actualisation des rencontres...";
+ try{
+  const fresh=await api("/api/fixtures"),all=(Array.isArray(fresh.response)?fresh.response:[]).slice(0,100);
+  if(!all.length){output.textContent="Aucun match programmé dans les 48 prochaines heures.";return;}
+  let offset=0,analyzed=0,existing=0,failed=[],stalls=0;
+  while(offset<all.length){
+   output.textContent="Analyse : "+offset+"/"+all.length+" • réussies : "+analyzed+" • déjà faites : "+existing+" • échecs : "+failed.length;
+   const data=await api("/api/analyze/batch",{method:"POST",body:JSON.stringify({fixtures:all,offset,batchSize:2})});
+   (data.results||[]).forEach(x=>{if(x.status==="analyzed")analyzed++;else if(x.status==="already_analyzed")existing++;else if(x.status==="failed")failed.push(x);});
+   if(data.rateLimited){output.textContent="Limite API temporaire : reprise dans 60 secondes...";await new Promise(r=>window.setTimeout(r,60000));}
+   if(data.nextIndex<=offset){if(++stalls>=3)throw new Error("Le serveur ne progresse plus. Les analyses déjà enregistrées sont conservées.");}
+   else{stalls=0;offset=data.nextIndex;}
+   if(offset<all.length&&!data.rateLimited){output.textContent="Pause de protection des quotas...";await new Promise(r=>window.setTimeout(r,25000));}
+  }
+  output.textContent="Terminé : "+analyzed+" analysé(s), "+existing+" déjà enregistré(s), "+failed.length+" échec(s). Consulte l'espace Pronostics.";
+  if(failed.length){const d=document.createElement("details"),sum=document.createElement("summary");sum.textContent="Voir les rencontres non analysées";d.appendChild(sum);failed.forEach(x=>addText(d,"p",(x.home||"Équipe inconnue")+" - "+(x.away||"Équipe inconnue")+" : "+x.error,"small"));output.appendChild(d);}
+  await loadPredictions();await loadPerformance();await loadUsage();
+ }catch(error){output.textContent="Traitement interrompu : "+error.message+" Les analyses déjà enregistrées sont conservées ; tu peux relancer.";output.className="notice error";}
+ finally{button.disabled=false;}
+}
 
 async function loadMatches() {
   const container = document.getElementById("matches-list");
