@@ -57,7 +57,7 @@ const name = String(value || "").trim();
 
 if (!name || name.length > 100) {
 throw httpError(
-${fieldName} doit contenir entre 1 et 100 caractères.,
+`${fieldName} doit contenir entre 1 et 100 caractères.`,
 400
 );
 }
