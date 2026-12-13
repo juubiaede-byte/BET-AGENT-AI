@@ -3,6 +3,7 @@ const cors = require("cors");
 const registerIntelligence = require("./intelligence");
 const registerIntelligenceAgent = require("./intelligence-agent");
 const { registerWebPredictionCollectors } = require("./web-prediction-collectors");
+const registerAiSupervisor = require("./ai-supervisor");
 const buildForecastResearch = require("./forecast-research-engine");
 const buildOutcomeBasinAtlas = require("./outcome-basin-atlas");
 const { evaluateHistoricalPredictions } = require("./historical-evaluation-engine");
@@ -18,6 +19,7 @@ app.use(express.json({ limit: "100kb" }));
 registerIntelligence(app);
 registerIntelligenceAgent(app);
 registerWebPredictionCollectors(app);
+const aiSupervisor = registerAiSupervisor(app);
 
 const PORT = process.env.PORT || 3000;
 
@@ -1880,7 +1882,21 @@ async function saveFixtureAnalysis(fixture,forms){
   const created=new Date(),expires=new Date(created.getTime()+MAX_ANALYSIS_AGE);
   await dbRequest("match_analyses",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({fixture_id:fixtureKey,home_team:homeName,away_team:awayName,match_start:kickoff.toISOString(),analysis,created_at:created.toISOString(),expires_at:expires.toISOString()})});
   const predictions=await saveAutomaticPredictions({fixtureId:fixtureKey,home:homeName,away:awayName,kickoff:kickoff.toISOString(),analysis});
-  return {fixtureId:fixtureKey,status:"analyzed",home:homeName,away:awayName,predictionsGenerated:predictions.length,predictionsAvailable:predictions.filter(x=>x.status==="pending").length,dataQuality:analysis.dataQuality};
+  let supervisor={status:"unavailable",reason:"Contrôle IA non exécuté."};
+  try{
+    supervisor=await aiSupervisor.reviewMatch({
+      fixtureId:fixtureKey,
+      home:homeName,
+      away:awayName,
+      kickoff:kickoff.toISOString(),
+      competition:fixture.competition?.name||null,
+      analysis
+    });
+  }catch(error){
+    supervisor={status:"unavailable",reason:String(error.message||error).slice(0,240)};
+    console.error("AI supervisor:",supervisor.reason);
+  }
+  return {fixtureId:fixtureKey,status:"analyzed",home:homeName,away:awayName,predictionsGenerated:predictions.length,predictionsAvailable:predictions.filter(x=>x.status==="pending").length,dataQuality:analysis.dataQuality,supervisor:{status:supervisor.status,conclusion:supervisor.conclusion||supervisor.reason||null}};
 }
 app.post("/api/analyze/batch",async(req,res)=>{
  try{
