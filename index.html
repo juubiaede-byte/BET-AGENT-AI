@@ -2764,7 +2764,7 @@ function startApplication() {
   loadCatalog();
   window.setInterval(() => {
     const liveSection = document.getElementById("live");
-    if (liveSection && liveSection.classList.contains("active")) loadLive();
+    if (window.BET_AGENT_AUTHENTICATED && liveSection && liveSection.classList.contains("active")) loadLive();
   }, 120000);
 }
 
