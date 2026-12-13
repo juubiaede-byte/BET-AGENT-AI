@@ -154,7 +154,7 @@ app.get("/api/auth/session", (req, res) => {
 registerIntelligence(app);
 registerIntelligenceAgent(app);
 registerWebPredictionCollectors(app);
-registerFootballProviderHub(app);
+registerFootballProviderHub(app, { getCache, setCache });
 const aiSupervisor = registerAiSupervisor(app);
 
 const PORT = process.env.PORT || 3000;
