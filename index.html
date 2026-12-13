@@ -258,6 +258,17 @@ a{overflow-wrap:anywhere}
 <button class="secondary" onclick="loadPerformance()">Performances</button>
 </div>
 <div id="performance-list" class="notice">Chargement des performances...</div>
+
+<div class="card">
+<h3>Laboratoires scientifiques — Évaluation et contrôle</h3>
+<p class="notice">Ces diagnostics utilisent uniquement les enregistrements présents dans la base. Les échantillons incomplets sont exclus ; aucune cote ni aucun résultat n'est inventé.</p>
+<div class="controls">
+<button class="secondary" onclick="loadScientificLaboratory('evaluation')">Évaluer les probabilités</button>
+<button class="secondary" onclick="loadScientificLaboratory('data-quality')">Auditer les données</button>
+<button class="secondary" onclick="loadScientificLaboratory('model-disagreement')">Comparer les modèles</button>
+</div>
+<pre id="scientific-laboratory-output" class="notice" style="white-space:pre-wrap;overflow-wrap:anywhere">Choisis un diagnostic pour afficher les résultats.</pre>
+</div>
 </div>
 
 <div class="card">
@@ -2137,6 +2148,24 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </script>
 <script src="intelligence-ui.js"></script>
-<script src="advanced-intelligence.js"></script>
+<script src="advanced-intelligence.js">
+async function loadScientificLaboratory(kind) {
+  const output = document.getElementById("scientific-laboratory-output");
+  const paths = {
+    evaluation: "/api/laboratory/evaluation",
+    "data-quality": "/api/laboratory/data-quality",
+    "model-disagreement": "/api/laboratory/model-disagreement"
+  };
+  if (!paths[kind]) return;
+  output.textContent = "Calcul du laboratoire en cours...";
+  try {
+    const result = await api(paths[kind]);
+    output.textContent = JSON.stringify(result, null, 2);
+  } catch (error) {
+    output.textContent = "Diagnostic indisponible : " + error.message;
+  }
+}
+
+</script>
 </body>
 </html>
