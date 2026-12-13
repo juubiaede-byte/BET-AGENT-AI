@@ -146,7 +146,10 @@ async function collectOne(name, date) {
       try { return { league, data: await getJson(url, {}, "Bet Better " + league) }; }
       catch (error) { return { league, error: error.message }; }
     }));
-    const good = responses.filter(x => x.data);
+    const good = responses.filter(x => x.data != null);
+    if (!good.length) {
+      return resultShape(name, true, null, "Aucun flux de ligue accessible pour le moment.", false);
+    }
     return resultShape(name, true, { leagues: responses, availableLeagues: good.map(x => x.league) }, null, false);
   }
   return resultShape(name, false, null, "Fournisseur non reconnu.", false);
