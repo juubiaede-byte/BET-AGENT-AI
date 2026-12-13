@@ -454,75 +454,56 @@ expires_at: expires
 // APPELS API CENTRALISES
 // =====================================
 
-async function trackedFetch(
-url,
-provider,
-options = {},
-cacheDuration = CACHE_FIXTURES_MS
-) {
-const cached = await getCache(url);
-
-if (cached !== null) {
-return { data: cached, fromCache: true };
-}
-
-await reserveRequest(provider);
-
-const controller = new AbortController();
-const timeout = setTimeout(
-() => controller.abort(),
-15000
-);
-
-let response;
-
-try {
-response = await fetch(url, {
-...options,
-signal: controller.signal
-});
-} finally {
-clearTimeout(timeout);
-}
-
-if (!response.ok) {
-throw httpError(
-`Erreur ${provider}: HTTP ${response.status}`, 
-response.status
-);
-}
-
-const data = await response.json();
-
-await setCache(url, provider, data, cacheDuration);
-
-return { data, fromCache: false };
+const trackedFetchInFlight = new Map();
+async function trackedFetch(url, provider, options = {}, cacheDuration = CACHE_FIXTURES_MS) {
+  const cached = await getCache(url);
+  if (cached !== null) return { data: cached, fromCache: true };
+  if (trackedFetchInFlight.has(url)) {
+    const shared = await trackedFetchInFlight.get(url);
+    return { data: shared.data, fromCache: true, sharedRequest: true };
+  }
+  const request = (async () => {
+    await reserveRequest(provider);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    let response;
+    try { response = await fetch(url, { ...options, signal: controller.signal }); }
+    finally { clearTimeout(timeout); }
+    if (!response.ok) throw httpError(`Erreur ${provider}: HTTP ${response.status}`, response.status);
+    const data = await response.json();
+    await setCache(url, provider, data, cacheDuration);
+    return { data, fromCache: false };
+  })();
+  trackedFetchInFlight.set(url, request);
+  try { return await request; }
+  finally { if (trackedFetchInFlight.get(url) === request) trackedFetchInFlight.delete(url); }
 }
 
 // Téléchargement texte contrôlé pour les CSV publics : cache, quota et timeout.
+const trackedTextFetchInFlight = new Map();
 async function trackedTextFetch(url, provider, cacheDuration = 12 * 60 * 60 * 1000) {
   const cached = await getCache(url);
-  if (cached && typeof cached.text === "string") {
-    return { data: cached.text, fromCache: true };
+  if (cached && typeof cached.text === "string") return { data: cached.text, fromCache: true };
+  if (trackedTextFetchInFlight.has(url)) {
+    const shared = await trackedTextFetchInFlight.get(url);
+    return { data: shared.data, fromCache: true, sharedRequest: true };
   }
-  await reserveRequest(provider);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
-  let response;
-  try {
-    response = await fetch(url, { signal: controller.signal });
-  } finally {
-    clearTimeout(timeout);
-  }
-  if (!response.ok) {
-    throw httpError(`Erreur ${provider}: HTTP ${response.status}`, response.status);
-  }
-  const data = await response.text();
-  if (!data || data.length > 8 * 1024 * 1024) {
-    throw httpError(`Fichier ${provider} vide ou trop volumineux.`, 502);
-  }
-  await setCache(url, provider, { text: data }, cacheDuration);
-  return { data, fromCache: false };
+  const request = (async () => {
+    await reserveRequest(provider);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    let response;
+    try { response = await fetch(url, { signal: controller.signal }); }
+    finally { clearTimeout(timeout); }
+    if (!response.ok) throw httpError(`Erreur ${provider}: HTTP ${response.status}`, response.status);
+    const data = await response.text();
+    if (!data || data.length > 8 * 1024 * 1024) throw httpError(`Fichier ${provider} vide ou trop volumineux.`, 502);
+    await setCache(url, provider, { text: data }, cacheDuration);
+    return { data, fromCache: false };
+  })();
+  trackedTextFetchInFlight.set(url, request);
+  try { return await request; }
+  finally { if (trackedTextFetchInFlight.get(url) === request) trackedTextFetchInFlight.delete(url); }
 }
 
 async function getMatchStatisticsEvidence(fixture) {
@@ -1041,12 +1022,9 @@ async function googleNewsSearch(query) {
 const cacheKey = `GOOGLE_NEWS_RSS:${query}`;
 const cached = await getCache(cacheKey);
 
-if (cached !== null) {
-return {
-...cached,
-fromCache: true
-};
-}
+if (cached !== null) return { ...cached, fromCache: true };
+// Le quota interne compte uniquement les appels réseau, pas les lectures du cache.
+checkResearchLimit();
 
 const params = new URLSearchParams({
 q: query,
