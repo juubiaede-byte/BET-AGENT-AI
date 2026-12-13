@@ -168,7 +168,14 @@ const PORT = process.env.PORT || 3000;
 const MAX_HOUR = 60;
 const MAX_DAY = 180;
 const MAX_ANALYSIS_AGE = 24 * 60 * 60 * 1000;
-const CACHE_FIXTURES_MS = 15 * 60 * 1000; // Calendrier partagé : une collecte sert toutes les analyses pendant 15 min.
+const CACHE_FIXTURES_MS = 15 * 60 * 1000; // Repli court si le flux ne contient aucun coup d'envoi exploitable.
+const MATCH_CACHE_AFTER_KICKOFF_MS = 3 * 60 * 60 * 1000;
+function fixtureCalendarCacheDuration(data) {
+  const matches = Array.isArray(data && data.matches) ? data.matches : [];
+  const kickoffs = matches.map(match => new Date(match && match.utcDate).getTime()).filter(Number.isFinite);
+  if (!kickoffs.length) return CACHE_FIXTURES_MS;
+  return Math.max(...kickoffs) + MATCH_CACHE_AFTER_KICKOFF_MS - Date.now();
+}
 const CACHE_CATALOG_MS = 12 * 60 * 60 * 1000;
 const RESEARCH_CACHE_MS = 6 * 60 * 60 * 1000;
 const MAX_RESEARCH_PER_DAY = 10;
@@ -471,7 +478,12 @@ async function trackedFetch(url, provider, options = {}, cacheDuration = CACHE_F
     finally { clearTimeout(timeout); }
     if (!response.ok) throw httpError(`Erreur ${provider}: HTTP ${response.status}`, response.status);
     const data = await response.json();
-    await setCache(url, provider, data, cacheDuration);
+    const effectiveCacheDuration = typeof cacheDuration === "function"
+      ? cacheDuration(data)
+      : cacheDuration;
+    if (Number.isFinite(effectiveCacheDuration) && effectiveCacheDuration > 0) {
+      await setCache(url, provider, data, effectiveCacheDuration);
+    }
     return { data, fromCache: false };
   })();
   trackedFetchInFlight.set(url, request);
@@ -1362,12 +1374,12 @@ try {
   let result;
   let queryMode = competitionCodes.length ? "all_accessible_competitions" : "provider_default";
   try {
-    result = await footballDataFetch("matches?" + params.toString());
+    result = await footballDataFetch("matches?" + params.toString(), fixtureCalendarCacheDuration);
   } catch (filteredError) {
     if (!competitionCodes.length) throw filteredError;
     catalogueWarning = (catalogueWarning ? catalogueWarning + " " : "") +
       "Recherche filtrée indisponible; nouvelle tentative sans filtre de compétitions.";
-    result = await footballDataFetch("matches?dateFrom=" + dateFrom + "&dateTo=" + dateTo);
+    result = await footballDataFetch("matches?dateFrom=" + dateFrom + "&dateTo=" + dateTo, fixtureCalendarCacheDuration);
     queryMode = "provider_default_fallback";
   }
 
