@@ -335,7 +335,7 @@ clearTimeout(timeout);
 
 if (!response.ok) {
 throw httpError(
-Erreur ${provider}: HTTP ${response.status},
+`Erreur ${provider}: HTTP ${response.status}`, 
 response.status
 );
 }
@@ -831,7 +831,7 @@ item.link &&
 }
 
 async function googleNewsSearch(query) {
-const cacheKey = GOOGLE_NEWS_RSS:${query};
+const cacheKey = `GOOGLE_NEWS_RSS:${query}`;
 const cached = await getCache(cacheKey);
 
 if (cached !== null) {
@@ -873,7 +873,7 @@ clearTimeout(timeout);
 
 if (!response.ok) {
 throw new Error(
-Google Actualités HTTP ${response.status}.
+`Google Actualités HTTP ${response.status}.`
 );
 }
 
@@ -1138,7 +1138,7 @@ function validateForm(form, label, required = true) {
 if (!Array.isArray(form)) {
 if (required) {
 throw httpError(
-${label} : indique 3 à 10 résultats.,
+`${label} : indique 3 à 10 résultats.`, 
 400
 );
 }
@@ -1147,7 +1147,7 @@ return null;
 
 if (form.length < 3 || form.length > 10) {
 throw httpError(
-${label} : indique entre 3 et 10 matchs.,
+`${label} : indique entre 3 et 10 matchs.`, 
 400
 );
 }
@@ -1164,7 +1164,7 @@ Number.isInteger(Number(match.ga))
 
 if (!valid) {
 throw httpError(
-${label} : gf et ga doivent être des buts entiers positifs.,
+`${label} : gf et ga doivent être des buts entiers positifs.`, 
 400
 );
 }
@@ -1475,7 +1475,7 @@ grid.sort((a, b) => b.probability - a.probability);
 for (const score of grid.slice(0, 5)) {
 add(
 "EXACT_SCORE",
-${score.home}-${score.away},
+`${score.home}-${score.away}`, 
 percent(score.probability)
 );
 }
@@ -1893,7 +1893,7 @@ if (selection === "NO") return both ? "lost" : "won";
 }
 
 if (market === "EXACT_SCORE") {
-return selection === ${homeGoals}-${awayGoals}
+return selection === `${homeGoals}-${awayGoals}`
 ? "won"
 : "lost";
 }
@@ -1904,7 +1904,7 @@ return "unavailable";
 
 async function settleFixture(fixtureId) {
 const rows = await dbRequest(
-predictions?fixture_id=eq.${encodeURIComponent(fixtureId)}&status=eq.pending&select=*
+`predictions?fixture_id=eq.${encodeURIComponent(fixtureId)}&status=eq.pending&select=*`
 );
 
 if (!rows.length) {
@@ -1926,7 +1926,7 @@ message: "Identifiant non compatible avec Football-Data."
 }
 
 const result = await footballDataFetch(
-matches/${footballId},
+`matches/${footballId}`, 
 0
 );
 
@@ -1934,7 +1934,7 @@ const match = result.data;
 
 if (match.status === "CANCELLED" || match.status === "POSTPONED") {
 await dbRequest(
-predictions?fixture_id=eq.${encodeURIComponent(fixtureId)}&status=eq.pending,
+`predictions?fixture_id=eq.${encodeURIComponent(fixtureId)}&status=eq.pending`, 
 {
 method: "PATCH",
 headers: {
@@ -2092,7 +2092,7 @@ String(utc.getUTCDate()).padStart(2, "0")
 
 async function generateDailyReport(reportDate) {
 const existing = await dbRequest(
-daily_reports?report_date=eq.${encodeURIComponent(reportDate)}&select=report&limit=1
+`daily_reports?report_date=eq.${encodeURIComponent(reportDate)}&select=report&limit=1`
 );
 
 if (existing.length) {
@@ -2103,7 +2103,7 @@ report: existing[0].report
 }
 
 const start = new Date(
-${reportDate}T00:00:00+01:00
+`${reportDate}T00:00:00+01:00`
 ).toISOString();
 
 const end = new Date(
@@ -2111,7 +2111,7 @@ new Date(start).getTime() + 24 * 60 * 60 * 1000
 ).toISOString();
 
 const rows = await dbRequest(
-predictions?select=*&match_start=gte.${encodeURIComponent(start)}&match_start=lt.${encodeURIComponent(end)}&limit=10000
+`predictions?select=*&match_start=gte.${encodeURIComponent(start)}&match_start=lt.${encodeURIComponent(end)}&limit=10000`
 );
 
 const aggregate = {
@@ -2452,6 +2452,6 @@ endpoints: [
 
 app.listen(PORT, () => {
 console.log(
-BET AGENT AI version 4.5 lancée sur le port ${PORT}
+`BET AGENT AI version 4.5 lancée sur le port ${PORT}`
 );
 });
