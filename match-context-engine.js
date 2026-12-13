@@ -34,7 +34,7 @@ function h2hSignal(matches, homeTeamId, awayTeamId, now = Date.now()) {
     const homeGoals = match.score.fullTime.home;
     const awayGoals = match.score.fullTime.away;
     let homeSidePoints = homeGoals > awayGoals ? 3 : homeGoals === awayGoals ? 1 : 0;
-    let awaySidePoints = 3 - homeSidePoints;
+    let awaySidePoints = awayGoals > homeGoals ? 3 : awayGoals === homeGoals ? 1 : 0;
     if (homeId !== Number(homeTeamId)) {
       const swap = homeSidePoints;
       homeSidePoints = awaySidePoints;
