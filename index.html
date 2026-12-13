@@ -276,6 +276,13 @@ a{overflow-wrap:anywhere}
 <!-- PARAMETRES -->
 <section id="settings">
 <h2>⚙ Paramètres et fournisseurs</h2>
+<div class="card">
+<h3>Connexion au serveur Cloudflare</h3>
+<p class="notice">Après le déploiement du Worker, colle ici son adresse HTTPS. Elle sera conservée sur cet appareil. Ne colle aucune clé secrète ici.</p>
+<input id="backend-url" type="url" placeholder="https://nom-du-worker.ton-sous-domaine.workers.dev" style="width:100%">
+<button class="secondary" onclick="saveBackendUrl()">Enregistrer l’adresse du serveur</button>
+<div id="backend-url-status" class="notice"></div>
+</div>
 
 <div class="card">
 <h3>Catalogue des compétitions</h3>
@@ -307,7 +314,7 @@ a{overflow-wrap:anywhere}
 <h3>Protection</h3>
 <p>Serveur : <span class="green">BET AGENT AI 4.5</span></p>
 <p>Base de données : <span class="green">Supabase</span></p>
-<p class="notice">Les clés API restent protégées sur Render. Aucune clé secrète n'est intégrée dans cette page.</p>
+<p class="notice">Les clés API restent protégées dans les secrets Cloudflare. Aucune clé secrète n'est intégrée dans cette page.</p>
 </div>
 
 <div class="card">
@@ -354,12 +361,23 @@ a{overflow-wrap:anywhere}
 
 <script>
 "use strict";
+window.BET_AGENT_API_URL = localStorage.getItem("BET_AGENT_API_URL") || "";
+document.addEventListener("DOMContentLoaded", () => {
+  const field = document.getElementById("backend-url");
+  const status = document.getElementById("backend-url-status");
+  if (field) field.value = window.BET_AGENT_API_URL;
+  if (status) status.textContent = window.BET_AGENT_API_URL
+    ? "Serveur configuré sur cet appareil."
+    : "Aucune adresse de serveur enregistrée.";
+});
+
 
 // ======================================
 // CONFIGURATION
 // ======================================
 
-const API_URL = "https://bet-agent-ai.onrender.com";
+window.BET_AGENT_API_URL = localStorage.getItem("BET_AGENT_API_URL") || "";
+const API_URL = (window.BET_AGENT_API_URL || "").replace(/\/+$/, "");
 
 let fixtures = [];
 let selectedFixture = null;
@@ -371,6 +389,19 @@ let catalogTeams = [];
 // ======================================
 // API
 // ======================================
+
+function saveBackendUrl() {
+  const input = document.getElementById("backend-url");
+  const status = document.getElementById("backend-url-status");
+  const value = input.value.trim().replace(/\/+$/, "");
+  if (value && !value.startsWith("https://")) {
+    status.textContent = "L’adresse doit commencer par https://.";
+    return;
+  }
+  localStorage.setItem("BET_AGENT_API_URL", value);
+  status.textContent = "Adresse enregistrée. Rechargement…";
+  window.setTimeout(() => window.location.reload(), 400);
+}
 
 async function api(path, options = {}) {
   const response = await fetch(API_URL + path, {
