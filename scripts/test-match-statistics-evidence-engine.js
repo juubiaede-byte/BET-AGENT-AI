@@ -23,6 +23,9 @@ assert.equal(parsed.length, 11, "CSV parser must preserve all records");
 assert.equal(parsed[0].home, "Arsenal");
 assert.equal(teamMatches("Arsenal FC", "Arsenal"), true);
 assert.equal(teamMatches("Brighton & Hove Albion FC", "Brighton"), true);
+assert.equal(teamMatches("FC Internazionale Milano", "Inter"), true);
+assert.equal(teamMatches("Stade Rennais FC 1901", "Rennes"), true);
+assert.equal(teamMatches("1. FSV Mainz 05", "Mainz"), true);
 assert.equal(seasonCode("2026-12-13T17:30:00Z"), "2627");
 assert.equal(seasonCode("2027-03-01T12:00:00Z"), "2627");
 
