@@ -2032,9 +2032,10 @@ const analysisExpires = new Date(
   created.getTime() + MAX_ANALYSIS_AGE  
 );  
 
-const fixtureKey = String(fixtureId).startsWith("football-data:")  
-  ? String(fixtureId)  
-  : `football-data:${String(fixtureId)}`;  
+const rawFixtureId = String(fixtureId);
+const fixtureKey = rawFixtureId.startsWith("football-data:") || rawFixtureId.startsWith("manual-hub:")
+  ? rawFixtureId
+  : `football-data:${rawFixtureId}`;  
 
 // Sauvegarde de l'analyse 24 heures  
 await dbRequest("match_analyses", {  
