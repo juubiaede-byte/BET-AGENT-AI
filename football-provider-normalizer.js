@@ -66,12 +66,19 @@ function candidateFrom(item, provider) {
     home: firstValue([nested(item, ["score.fullTime.home"]), nested(item, ["score.home"]), item.home_score, item.homeScore]),
     away: firstValue([nested(item, ["score.fullTime.away"]), nested(item, ["score.away"]), item.away_score, item.awayScore])
   };
+  const evidence = {};
+  for (const key of ["predictions", "prediction", "probabilities", "markets", "odds", "stats", "statistics", "lineups", "expectedGoals", "xg"]) {
+    if (item[key] !== undefined && item[key] !== null) evidence[key] = item[key];
+  }
+  const evidenceText = JSON.stringify(evidence);
+  const boundedEvidence = evidenceText.length > 3000 ? { note: "Détails présents dans le flux brut du fournisseur mais omis de l'aperçu normalisé." } : evidence;
   return {
     provider, sourceId: id == null ? null : String(id),
     home: String(home).trim(), away: String(away).trim(),
     homeKey: cleanName(home), awayKey: cleanName(away),
     kickoff, competition: competition || null, status: status == null ? null : String(status),
-    score: score.home == null && score.away == null ? null : score
+    score: score.home == null && score.away == null ? null : score,
+    evidence: boundedEvidence
   };
 }
 function collectCandidates(value, provider, output, seen, depth = 0) {
@@ -123,7 +130,7 @@ function normalizeProviderMatches(providers, date) {
     }
     if (!group.providers.includes(item.provider)) group.providers.push(item.provider);
     group.sourceIds[item.provider] = item.sourceId;
-    group.sourceObservations.push({ provider: item.provider, sourceId: item.sourceId, kickoff: item.kickoff });
+    group.sourceObservations.push({ provider: item.provider, sourceId: item.sourceId, kickoff: item.kickoff, competition: item.competition, status: item.status, score: item.score, evidence: item.evidence });
     if (!group.competition && item.competition) group.competition = item.competition;
     if (!group.status && item.status) group.status = item.status;
     if (!group.score && item.score) group.score = item.score;
@@ -135,6 +142,8 @@ function normalizeProviderMatches(providers, date) {
       : [group.homeKey, group.awayKey, "unmatched-time", Object.keys(group.sourceIds).sort().join(",")].join("|");
     group.providerCount = group.providers.length;
     group.matchQuality = group.providerCount > 1 ? "strong_multi_provider_match" : group.kickoff ? "single_provider_match" : "unmatched_kickoff";
+    const times = group.sourceObservations.map(item => item.kickoff).filter(Boolean).map(value => new Date(value).getTime());
+    group.kickoffSpreadMinutes = times.length > 1 ? Math.round((Math.max(...times) - Math.min(...times)) / 60000) : 0;
   }
   return {
     date,
