@@ -15,6 +15,7 @@ const { buildResearchPriority } = require("./research-priority-engine");
 const { buildDecisionModel } = require("./single-match-decision-engine");
 const { buildContextualAdjustment } = require("./match-context-engine");
 const { buildExternalEvidence, eventMatchesFixture } = require("./external-evidence-engine");
+const { buildMatchNewsEvidence } = require("./match-news-evidence-engine");
 
 const app = express();
 app.use(cors());
@@ -1930,6 +1931,7 @@ async function getFixtureContext(fixture, forms) {
   const output={
     standings:{home:null,away:null,status:"unavailable"},
     headToHead:{matches:[],status:"unavailable",sample:0},
+    newsResearch:{status:"not_started",searches:[],errors:[],evidence:{status:"unavailable",observations:[],coverage:{}}},
     rest:{
       ...rest,
       homeMatches7d:forms.home.recentMatches7d,
@@ -1965,6 +1967,29 @@ async function getFixtureContext(fixture, forms) {
       }).catch(error=>{output.headToHead.status="unavailable";output.headToHead.reason=String(error.message||error).slice(0,180);})
     );
   }
+  const homeName=String(fixture.homeTeam?.name||"");
+  const awayName=String(fixture.awayTeam?.name||"");
+  const newsPlan=[
+    {category:"Absences et suspensions",query:"("+JSON.stringify(homeName)+" OR "+JSON.stringify(awayName)+") (injury OR injured OR suspension OR suspended OR blessure OR forfait OR absent)"},
+    {category:"Compositions et tactiques",query:"("+JSON.stringify(homeName)+" "+JSON.stringify(awayName)+") (lineup OR formation OR tactical OR pressing OR composition probable OR tactique)"}
+  ];
+  tasks.push(Promise.all(newsPlan.map(async item=>{
+    try{
+      const result=await googleNewsSearch(item.query);
+      return {category:item.category,query:item.query,resultCount:result.resultCount,fromCache:result.fromCache,articles:result.articles};
+    }catch(error){
+      output.newsResearch.errors.push({category:item.category,message:String(error.message||error).slice(0,180)});
+      return {category:item.category,resultCount:0,articles:[]};
+    }
+  })).then(results=>{
+    output.newsResearch.searches=results.map(({articles,...item})=>item);
+    const articles=results.flatMap(item=>safeArray(item.articles));
+    const unique=Array.from(new Map(articles.filter(item=>item.link).map(item=>[item.link,item])).values());
+    output.newsResearch.evidence=buildMatchNewsEvidence({articles:unique,home:homeName,away:awayName,kickoff:fixture.utcDate});
+    output.newsResearch.status=output.newsResearch.errors.length
+      ? (output.newsResearch.evidence.observations.length?"partial":"unavailable")
+      : output.newsResearch.evidence.status;
+  }));
   await Promise.all(tasks);
   return output;
 }
@@ -2034,6 +2059,8 @@ async function saveFixtureAnalysis(fixture,forms){
     {homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue,contextualData}
   );
   analysis.externalEvidence=externalEvidence;
+  analysis.newsEvidence=contextualData.newsResearch.evidence;
+  analysis.newsResearch={status:contextualData.newsResearch.status,searches:contextualData.newsResearch.searches,errors:contextualData.newsResearch.errors};
   analysis.dataQuality={
     provider:"Football-Data.org",
     homeVenueHistory:forms.home.exactVenue?"Domicile confirmé":"Forme générale faute de 3 matchs à domicile",
@@ -2041,13 +2068,15 @@ async function saveFixtureAnalysis(fixture,forms){
     homeMatches:forms.home.matchesUsed,awayMatches:forms.away.matchesUsed,
     standings:contextualData.standings.status,
     headToHead:contextualData.headToHead.status,
+    newsEvidence:contextualData.newsResearch.status,
+    newsSignals:safeArray(contextualData.newsResearch.evidence.observations).length,
     externalEvidence:externalEvidence.status,
     externalSourceCount:externalEvidence.independentSourceCount||0,
     externalConsensusCount:safeArray(externalEvidence.consensus).length,
     publicPollCount:safeArray(externalEvidence.polls).length,
     restDays:{home:forms.home.restDays,away:forms.away.restDays},
     scheduleDensity:{home7d:forms.home.recentMatches7d,away7d:forms.away.recentMatches7d,home14d:forms.home.recentMatches14d,away14d:forms.away.recentMatches14d},
-    warning:"Classement, confrontations directes et repos sont intégrés uniquement lorsque disponibles. Absences, compositions probables, tactiques, cotes et pronostics externes ne sont pas encore intégrés automatiquement."
+    warning:"Classement, confrontations directes et repos sont intégrés lorsque disponibles. Les actualités sur absences, compositions et tactiques sont des signaux de presse non confirmés. Aucune absence n est considérée officielle sans confirmation indépendante. Les cotes et mouvements de marché ne sont pas encore intégrés."
   };
   const created=new Date(),expires=new Date(created.getTime()+MAX_ANALYSIS_AGE);
   await dbRequest("match_analyses",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({fixture_id:fixtureKey,home_team:homeName,away_team:awayName,match_start:kickoff.toISOString(),analysis,created_at:created.toISOString(),expires_at:expires.toISOString()})});
