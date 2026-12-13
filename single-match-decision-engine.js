@@ -312,7 +312,7 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     : (eligibleCandidates[0] || null);
   const oddsStatus = requireBookmakerOdds
     ? (oddsAvailable ? "matched_and_compared" : "not_provided")
-    : "not_required_for_local_analysis";
+    : (bookmakerOdds ? "odds_provided_but_not_matched" : "not_provided");
   const eligible = sampleAdequate && Boolean(best);
   const oddsEligible = requireBookmakerOdds
     ? (oddsAvailable && sampleAdequate && Boolean(best))
@@ -360,11 +360,11 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
       maximumProbability,
       sample: { homeMatches, awayMatches, adequate: sampleAdequate },
       confidence: oddsEligible && venueConfirmed ? "limitée à modérée" : "faible",
-      selectionMethod: requireBookmakerOdds ? "Les marchés sont calculés indépendamment des cotes ; seules les propositions justifiées avec une cote réelle d’au moins 1,20 sont affichées. La sélection principale exige un avantage estimé positif et un échantillon suffisant." : "Analyse locale historique : classement des marchés selon les probabilités du modèle, sans connexion bookmaker.",
+      selectionMethod: requireBookmakerOdds ? "Les marchés sont calculés indépendamment des cotes ; seules les propositions justifiées avec une cote réelle d’au moins 1,20 sont affichées. La sélection principale exige un avantage estimé positif et un échantillon suffisant." : "Marchés comparés par probabilité estimée, avec seuil de confiance, échantillon minimal et exclusion des lignes 0,5 ; aucune value bet sans cote bookmaker correspondante.",
       oddsStatus,
-      oddsCoverage: oddsAware.oddsCoverage,
+      oddsCoverage: requireBookmakerOdds ? oddsAware.oddsCoverage : (oddsAvailable ? oddsAware.oddsCoverage : { received: 0, matched: 0, collectedFrom: 1.25, primaryMinimum: 1.40 }),
       limitations: oddsAvailable ? limitations.filter(item => !item.includes("ne sont pas intégrées")) : limitations,
-      rule: requireBookmakerOdds ? "Analyse indépendante des cotes ; afficher uniquement les marchés justifiés disposant d’une cote réelle >= 1,20. Une seule sélection principale au maximum, uniquement si l’avantage estimé est positif et les données suffisantes." : "Analyse locale conservée sans cotes bookmaker ; une seule sélection principale au maximum selon les seuils historiques."
+      rule: requireBookmakerOdds ? "Analyse indépendante des cotes ; afficher uniquement les marchés justifiés disposant d’une cote réelle >= 1,20. Une seule sélection principale au maximum, uniquement si l’avantage estimé est positif et les données suffisantes." : "Une seule sélection principale au maximum. Les marchés 0,5 ne sont jamais sélectionnés. Si aucune sélection entre 65 et 90% ne satisfait les preuves minimales, aucune sélection validée."
     }
   };
 }
