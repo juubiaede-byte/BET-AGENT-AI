@@ -4,6 +4,7 @@ const registerIntelligence = require("./intelligence");
 const registerIntelligenceAgent = require("./intelligence-agent");
 const { registerWebPredictionCollectors } = require("./web-prediction-collectors");
 const { registerFootballProviderHub } = require("./football-provider-hub");
+const { cleanName: normalizeProviderTeamName } = require("./football-provider-normalizer");
 const registerAiSupervisor = require("./ai-supervisor");
 const buildForecastResearch = require("./forecast-research-engine");
 const buildOutcomeBasinAtlas = require("./outcome-basin-atlas");
@@ -2230,6 +2231,39 @@ async function getExternalEvidence(fixture) {
     }
   };
 }
+async function getProviderHubEvidence(fixture) {
+  const kickoff = new Date(fixture.utcDate);
+  if (!Number.isFinite(kickoff.getTime())) return { status: "unavailable", reason: "Date du match invalide.", observations: [] };
+  try {
+    const date = kickoff.toISOString().slice(0, 10);
+    const cached = await getCache("football-provider-hub:" + date);
+    const matches = safeArray(cached && cached.normalizedMatches && cached.normalizedMatches.matches);
+    const homeKey = normalizeProviderTeamName(fixture.homeTeam?.name);
+    const awayKey = normalizeProviderTeamName(fixture.awayTeam?.name);
+    const target = matches.find(item => {
+      if (item.homeKey !== homeKey || item.awayKey !== awayKey || !item.kickoff) return false;
+      return Math.abs(new Date(item.kickoff).getTime() - kickoff.getTime()) <= 3 * 60 * 60 * 1000;
+    });
+    if (!target) return {
+      status: cached ? "no_matching_provider_fixture" : "not_collected",
+      providerCount: 0, providers: [], observations: [],
+      note: cached ? "Aucun match fournisseur ne correspond exactement aux équipes et au coup d'envoi." : "Collecte des fournisseurs non effectuée pour cette date."
+    };
+    return {
+      status: target.providerCount > 1 ? "multi_provider_match" : "single_provider_match",
+      providerCount: target.providerCount,
+      matchQuality: target.matchQuality,
+      kickoffSpreadMinutes: target.kickoffSpreadMinutes,
+      providers: target.providers,
+      observations: target.sourceObservations,
+      competition: target.competition || null,
+      note: "Données regroupées par noms d'équipes normalisés et coup d'envoi à ±3 heures. Ces observations ne modifient pas les probabilités du modèle."
+    };
+  } catch (error) {
+    return { status: "unavailable", reason: String(error.message || error).slice(0, 180), providerCount: 0, providers: [], observations: [] };
+  }
+}
+
 async function saveFixtureAnalysis(fixture,forms){
   const homeName=validateTeamName(fixture.homeTeam?.name,"Nom équipe domicile"),awayName=validateTeamName(fixture.awayTeam?.name,"Nom équipe extérieure");
   const kickoff=new Date(fixture.utcDate),now=new Date();
