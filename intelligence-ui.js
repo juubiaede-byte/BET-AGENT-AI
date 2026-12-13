@@ -1,5 +1,5 @@
 (function(){
-const API="https://bet-agent-ai.onrender.com";
+const API="";
 const $=id=>document.getElementById(id);
 async function get(path){const r=await fetch(API+path);const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"HTTP "+r.status);return d;}
 function add(root,tag,value,cls){const e=document.createElement(tag);e.textContent=value==null?"—":String(value);if(cls)e.className=cls;root.appendChild(e);return e;}
