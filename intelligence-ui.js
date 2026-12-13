@@ -132,6 +132,7 @@ async function initAgent() {
   });
 }
 
-function refresh(){overview();sources();list("/api/intelligence/predictions","intelligence-predictions","predictions");list("/api/intelligence/coupons","intelligence-coupons","coupons");list("/api/intelligence/polls","intelligence-polls","polls");performance();}
-document.addEventListener("DOMContentLoaded",()=>{$("intelligence-refresh").addEventListener("click",refresh);$("intelligence-compare").addEventListener("click",compare);refresh();initAgent();});
+async function webStatus(){const root=$("intelligence-web-status");if(!root)return;try{const d=await get("/api/intelligence/web/status");root.replaceChildren();const snapshots=d.snapshots||[];add(root,"p","Instantanés conservés : "+snapshots.length,"notice");if(!snapshots.length)add(root,"p","Aucune collecte enregistrée. Vérifier la migration SQL et le prochain déclenchement programmé.","small");snapshots.slice(0,12).forEach(x=>{const c=card(root,x.source_name+" — "+x.extraction_status);add(c,"p",date(x.observed_at)+" • lignes visibles : "+x.visible_record_count+" • HTTP "+(x.http_status||"—"),"small");add(c,"p",x.page_url,"small");if(x.error_message)add(c,"p",x.error_message,"error");});}catch(e){root.textContent="Collecteur indisponible : "+e.message;}}
+function refresh(){overview();sources();list("/api/intelligence/predictions","intelligence-predictions","predictions");list("/api/intelligence/coupons","intelligence-coupons","coupons");list("/api/intelligence/polls","intelligence-polls","polls");performance();webStatus();}
+document.addEventListener("DOMContentLoaded",()=>{$("intelligence-refresh").addEventListener("click",refresh);$("intelligence-compare").addEventListener("click",compare);const webRefresh=$("intelligence-web-refresh");if(webRefresh)webRefresh.addEventListener("click",webStatus);refresh();initAgent();});
 })();
