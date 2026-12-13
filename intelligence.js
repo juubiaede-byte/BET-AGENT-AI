@@ -54,7 +54,12 @@ module.exports = function(app) {
     const rows=await db("community_polls?source_id=eq."+encodeURIComponent(source.id)+"&source_item_id=eq."+encodeURIComponent(sourceItemId)+"&select=id&limit=1");
     if(!rows.length) continue;
     const options=(Array.isArray(item.options)?item.options:[]).slice(0,20).map(option=>({poll_id:rows[0].id,label:clean(option.label,"option vote",120),votes:option.votes==null?null:Number(option.votes),percentage:option.percentage==null?null:Number(option.percentage)}));
-    if(options.length){await db("community_poll_options?poll_id=eq."+encodeURIComponent(rows[0].id),{method:"DELETE"});await db("community_poll_options",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(options)});pollOptionsSaved+=options.length;}
+    for(const option of options){
+     const existing=await db("community_poll_options?poll_id=eq."+encodeURIComponent(option.poll_id)+"&label=eq."+encodeURIComponent(option.label)+"&select=id&limit=1");
+     if(existing.length){await db("community_poll_options?id=eq."+encodeURIComponent(existing[0].id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({votes:option.votes,percentage:option.percentage})});}
+     else{await db("community_poll_options",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([option])});}
+     pollOptionsSaved++;
+    }
     pollsSaved++;
    }
    res.status(201).json({status:"accepted",source:source.name,couponsSaved,couponSelectionsSaved,pollsSaved,pollOptionsSaved,warning:"N'envoyer que des données obtenues via une API, un flux ou une autorisation d'accès valide. Les doublons sont ignorés."});
