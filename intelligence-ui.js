@@ -133,6 +133,64 @@ async function initAgent() {
 }
 
 async function webStatus(){const root=$("intelligence-web-status");if(!root)return;try{const d=await get("/api/intelligence/web/status");root.replaceChildren();const snapshots=d.snapshots||[];add(root,"p","Instantanés conservés : "+snapshots.length,"notice");if(!snapshots.length)add(root,"p","Aucune collecte enregistrée. Vérifier la migration SQL et le prochain déclenchement programmé.","small");snapshots.slice(0,12).forEach(x=>{const c=card(root,x.source_name+" — "+x.extraction_status);add(c,"p",date(x.observed_at)+" • lignes visibles : "+x.visible_record_count+" • HTTP "+(x.http_status||"—"),"small");add(c,"p",x.page_url,"small");if(x.error_message)add(c,"p",x.error_message,"error");});}catch(e){root.textContent="Collecteur indisponible : "+e.message;}}
+
+async function loadSupervisorReports(root) {
+  try {
+    const data = await agentRequest("/api/supervisor/reports?limit=20");
+    root.replaceChildren();
+    const reports = data.reports || [];
+    if (!reports.length) {
+      add(root, "p", "Aucun rapport pour le moment. Le contrôleur publiera un rapport après la prochaine analyse automatique.", "notice");
+      return;
+    }
+    reports.forEach(report => {
+      const match = report.match || {};
+      const c = card(root, (match.home || "Domicile") + " — " + (match.away || "Extérieur"));
+      add(c, "p", "Contrôle : " + date(report.createdAt) + " • État : " + report.status, "notice");
+      add(c, "p", report.conclusion || "Conclusion indisponible.", "notice");
+      const deterministic = report.deterministic || {};
+      if (deterministic.oneXtwoSum != null) add(c, "p", "Contrôle 1X2 : " + deterministic.oneXtwoSum + "% • échantillon domicile/extérieur : " + deterministic.homeVenueMatches + "/" + deterministic.awayVenueMatches, "small");
+      (deterministic.issues || []).forEach(x => add(c, "p", "Anomalie : " + x, "error"));
+      (deterministic.missingData || []).forEach(x => add(c, "p", "Donnée manquante : " + x, "small"));
+      const models = report.models || {};
+      ["groq", "gemini"].forEach(name => {
+        const item = models[name];
+        if (!item) return;
+        const review = item.review || {};
+        add(c, "p", name.toUpperCase() + " • " + review.verdict + " • confiance " + (review.confidence == null ? "non fournie" : review.confidence + "%"), "notice");
+        add(c, "p", review.summary || "Résumé absent.", "small");
+        (review.issues || []).forEach(x => add(c, "p", "Point à contrôler : " + x, "small"));
+        (review.missingData || []).forEach(x => add(c, "p", "Manque : " + x, "small"));
+      });
+      (report.errors || []).forEach(x => add(c, "p", (x.provider || "IA") + " : " + x.message, "error"));
+    });
+  } catch (error) {
+    root.textContent = "Rapports du superviseur indisponibles : " + error.message;
+  }
+}
+async function initSupervisor() {
+  const section = $("intelligence");
+  if (!section || $("ai-supervisor-panel")) return;
+  const panel = document.createElement("div");
+  panel.className = "card";
+  panel.id = "ai-supervisor-panel";
+  add(panel, "h3", "🧠 Superviseur IA — contrôle automatique", "green");
+  add(panel, "p", "Chaque analyse enregistrée est contrôlée par des vérifications techniques, Groq et Gemini. Les rapports sont conservés ici ; aucun résultat n'est garanti.", "notice");
+  const status = document.createElement("div");
+  const output = document.createElement("div");
+  panel.append(status, output);
+  section.prepend(panel);
+  try {
+    const state = await agentRequest("/api/supervisor/status");
+    add(status, "p", "Groq : " + (state.groqConfigured ? "configuré" : "clé absente") + " • Gemini : " + (state.geminiConfigured ? "configuré" : "clé absente"), "notice");
+    add(status, "p", "Plafond de sécurité : " + state.maxReportsPerDay + " rapports/jour • Conservation : " + state.retentionDays + " jours.", "small");
+  } catch (error) {
+    add(status, "p", "État du superviseur indisponible : " + error.message, "error");
+  }
+  await loadSupervisorReports(output);
+  window.setInterval(() => loadSupervisorReports(output), 60000);
+}
+
 function refresh(){overview();sources();list("/api/intelligence/predictions","intelligence-predictions","predictions");list("/api/intelligence/coupons","intelligence-coupons","coupons");list("/api/intelligence/polls","intelligence-polls","polls");performance();webStatus();}
-document.addEventListener("DOMContentLoaded",()=>{$("intelligence-refresh").addEventListener("click",refresh);$("intelligence-compare").addEventListener("click",compare);const webRefresh=$("intelligence-web-refresh");if(webRefresh)webRefresh.addEventListener("click",webStatus);refresh();initAgent();});
+document.addEventListener("DOMContentLoaded",()=>{$("intelligence-refresh").addEventListener("click",refresh);$("intelligence-compare").addEventListener("click",compare);const webRefresh=$("intelligence-web-refresh");if(webRefresh)webRefresh.addEventListener("click",webStatus);refresh();initAgent();initSupervisor();});
 })();
