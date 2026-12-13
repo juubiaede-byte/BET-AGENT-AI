@@ -2113,7 +2113,7 @@ function renderDecisionCard(row,container,compact=false) {
     const collectionSummary=providerFusion.collectionSummary||{};
     addText(providerDetails,"p","État : "+(providerFusion.status||"non renseigné")+" • Collecteurs disponibles : "+(collectionSummary.availableCollectorCount??"—")+"/"+(collectionSummary.collectorCount??"—"),"small");
     (providerFusion.providerStatuses||[]).forEach(source=>{
-      const state=source.configured===false?"Clé absente":source.status==="available"?"Données reçues":source.status==="stale"?"Données anciennes":source.status==="error"?"Erreur":source.status==="empty"?"Aucune donnée":source.status||"Inconnu";
+      const state=source.configured===false?"Clé absente":source.status==="available"?"Données reçues":source.status==="stale"?"Données anciennes":source.status==="error"?"Erreur":source.status==="empty"?"Aucune donnée":source.status==="deferred"?"Reporté — hors collecte des matchs":source.status||"Inconnu";
       addText(providerDetails,"p",source.provider+" • "+state,"small");
     });
     if((providerFusion.conflicts||[]).length)addText(providerDetails,"p","Contradictions à vérifier : "+providerFusion.conflicts.map(item=>item.type).join(", "),"error");
