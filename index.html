@@ -1850,6 +1850,27 @@ async function loadPrimaryDecisions() {
           ? "Repos : domicile " + rest.homeDays + " jours • extérieur " + rest.awayDays + " jours."
           : "Repos : donnée indisponible.", "small");
       }
+      const external = analysis.externalEvidence || {};
+      if (external.status) {
+        addText(card, "p", "Sources externes : " + (external.observations || []).length + " observation(s) • " + (external.independentSourceCount || 0) + " source(s) indépendante(s) • " + (external.consensus || []).length + " consensus multi-sources.", "small");
+        if (external.status === "no_matching_public_observations") {
+          addText(card, "p", "Aucun pronostic externe public correspondant n'a été enregistré.", "small");
+        }
+        (external.observations || []).slice(0, 4).forEach(item => {
+          addText(card, "p", "Source " + item.source + " : " + item.market + " " + item.selection +
+            (item.probability == null ? "" : " • " + item.probability + "%") +
+            (item.odds == null ? "" : " • cote " + item.odds), "small");
+        });
+        (external.consensus || []).slice(0, 3).forEach(item => {
+          addText(card, "p", "Convergence externe : " + item.market + " " + item.selection + " • " + item.independentSources + " sources" + (item.probabilityMean == null ? "" : " • moyenne " + item.probabilityMean + "%"), "small");
+        });
+        if ((external.polls || []).length) {
+          (external.polls || []).slice(0, 2).forEach(poll => addText(card, "p", "Vote public : " + poll.question + " • " + poll.totalVotes + " votes.", "small"));
+        } else {
+          addText(card, "p", "Votes communautaires : aucune observation publique correspondante enregistrée.", "small");
+        }
+        addText(card, "p", "Les signaux externes servent ici à mesurer la convergence ou le désaccord ; ils ne modifient pas encore les probabilités internes.", "small");
+      }
       const quality = analysis.dataQuality || {};
       if (quality.scheduleDensity) {
         const density = quality.scheduleDensity;
