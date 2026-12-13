@@ -27,7 +27,7 @@ app.use(express.json({ limit: "100kb" }));
 // Les secrets sont fournis par Cloudflare, jamais par le code public.
 // =====================================
 const APP_ACCESS_PASSWORD = process.env.APP_ACCESS_PASSWORD || "";
-const APP_SESSION_SECRET = process.env.APP_SESSION_SECRET || "";
+const APP_SESSION_SECRET = process.env.APP_SESSION_SECRET || process.env.CRON_SECRET || "";
 const ACCESS_SESSION_MS = 60 * 60 * 1000;
 const accessLoginAttempts = new Map();
 
@@ -46,7 +46,7 @@ function base64UrlToText(value) {
 async function accessSigningKey() {
   return crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(APP_SESSION_SECRET),
+    new TextEncoder().encode(APP_SESSION_SECRET + ":BET_AGENT_AI_PRIVATE_SESSION_V1"),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"]
@@ -105,7 +105,7 @@ app.get("/api/auth/status", (req, res) => {
 app.post("/api/auth/login", async (req, res) => {
   if (!APP_ACCESS_PASSWORD || APP_SESSION_SECRET.length < 32) {
     return res.status(503).json({
-      error: "Protection non configurée. Ajoute APP_ACCESS_PASSWORD et APP_SESSION_SECRET dans les secrets Cloudflare."
+      error: "Protection non configurée. Ajoute APP_ACCESS_PASSWORD dans les secrets Cloudflare et vérifie que CRON_SECRET est présent (ou configure APP_SESSION_SECRET)."
     });
   }
   const client = String(req.headers["cf-connecting-ip"] || req.ip || "unknown");
