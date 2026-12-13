@@ -65,7 +65,7 @@ a{overflow-wrap:anywhere}
 @media(max-width:420px){.two-columns{grid-template-columns:1fr}}
 
 .advanced-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.advanced-field{display:block;background:#07110f;padding:10px;border-radius:9px;border:1px solid #20362e}.advanced-field span{display:block;font-size:11px;color:#91a69d}.advanced-field input{margin-bottom:0}.advanced-row{display:flex;justify-content:space-between;gap:12px;align-items:center}.advanced-grow{min-width:0}.advanced-value{color:#35e39a;white-space:nowrap;font-size:18px}.advanced-row p{margin:6px 0}@media(max-width:520px){.advanced-grid{grid-template-columns:1fr}}
-.basin-map{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:2px;width:100%;max-width:520px;margin:14px auto}.basin-cell{display:block;min-width:0;aspect-ratio:1;border-radius:2px;background:#294238}.basin-home{background:#24865e}.basin-draw{background:#b18d3e}.basin-away{background:#456d9c}.basin-center{outline:2px solid #fff;outline-offset:1px;z-index:1}.basin-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:10px 0}.basin-legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#c0d4ca}.basin-legend-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}.basin-axis{font-size:11px;color:#91a69d;text-align:center;line-height:1.5}
+.basin-map{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:2px;width:100%;max-width:520px;margin:14px auto}.basin-cell{display:block;min-width:0;aspect-ratio:1;border-radius:2px;background:#294238}.basin-home{background:#24865e}.basin-draw{background:#b18d3e}.basin-away{background:#456d9c}.basin-center{outline:2px solid #fff;outline-offset:1px;z-index:1}.basin-legend-swatch.basin-center{background:#fff}.basin-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:10px 0}.basin-legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#c0d4ca}.basin-legend-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}.basin-axis{font-size:11px;color:#91a69d;text-align:center;line-height:1.5}
 
 
 </style>
@@ -1212,7 +1212,7 @@ function renderOutcomeBasinAtlas(atlas, container) {
       });
     });
     card.appendChild(map);
-    addText(card, "p", "Lecture de la carte : chaque case représente un scénario. Axe horizontal = variation du taux de buts extérieur (−35% à +35%). Axe vertical = variation du taux domicile (+35% en haut, −35% en bas). Le centre blanc indique les taux initiaux.", "basin-axis");
+    addText(card, "p", "Lecture de la carte : chaque case représente un scénario. Axe horizontal = variation du taux de buts extérieur (−35% à +35%). Axe vertical = variation du taux domicile (+35% en haut, −35% en bas). Le contour blanc indique les taux initiaux.", "basin-axis");
 
     const legend = document.createElement("div");
     legend.className = "basin-legend";
