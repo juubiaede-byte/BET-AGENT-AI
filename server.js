@@ -21,6 +21,135 @@ const { LEAGUE_FOLDERS, seasonCode, buildMatchStatisticsEvidence } = require("./
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "100kb" }));
+
+// =====================================
+// ACCES PRIVE : SESSION SIGNEE 1 HEURE
+// Les secrets sont fournis par Cloudflare, jamais par le code public.
+// =====================================
+const APP_ACCESS_PASSWORD = process.env.APP_ACCESS_PASSWORD || "";
+const APP_SESSION_SECRET = process.env.APP_SESSION_SECRET || "";
+const ACCESS_SESSION_MS = 60 * 60 * 1000;
+const accessLoginAttempts = new Map();
+
+function bytesToBase64Url(bytes) {
+  let binary = "";
+  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+function base64UrlToText(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  return atob(padded);
+}
+
+async function accessSigningKey() {
+  return crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(APP_SESSION_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"]
+  );
+}
+
+async function createAccessToken(expiresAt) {
+  const payload = bytesToBase64Url(new TextEncoder().encode(JSON.stringify({ exp: expiresAt })));
+  const key = await accessSigningKey();
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  return payload + "." + bytesToBase64Url(signature);
+}
+
+async function verifyAccessToken(token) {
+  if (!APP_SESSION_SECRET || typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  try {
+    const key = await accessSigningKey();
+    const signatureText = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const signaturePadded = signatureText + "=".repeat((4 - signatureText.length % 4) % 4);
+    const signatureBinary = atob(signaturePadded);
+    const signature = Uint8Array.from(signatureBinary, char => char.charCodeAt(0));
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      signature,
+      new TextEncoder().encode(parts[0])
+    );
+    if (!valid) return null;
+    const payload = JSON.parse(base64UrlToText(parts[0]));
+    if (!Number.isFinite(payload.exp) || payload.exp <= Date.now()) return null;
+    return { expiresAt: payload.exp };
+  } catch {
+    return null;
+  }
+}
+
+async function passwordMatches(candidate) {
+  const encoder = new TextEncoder();
+  const [expected, actual] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(APP_ACCESS_PASSWORD)),
+    crypto.subtle.digest("SHA-256", encoder.encode(candidate))
+  ]);
+  const a = new Uint8Array(expected);
+  const b = new Uint8Array(actual);
+  let difference = 0;
+  for (let index = 0; index < a.length; index++) difference |= a[index] ^ b[index];
+  return difference === 0;
+}
+
+app.get("/api/auth/status", (req, res) => {
+  res.json({ enabled: Boolean(APP_ACCESS_PASSWORD && APP_SESSION_SECRET) });
+});
+
+app.post("/api/auth/login", async (req, res) => {
+  if (!APP_ACCESS_PASSWORD || !APP_SESSION_SECRET) {
+    return res.status(503).json({
+      error: "Protection non configurée. Ajoute APP_ACCESS_PASSWORD et APP_SESSION_SECRET dans les secrets Cloudflare."
+    });
+  }
+  const client = String(req.headers["cf-connecting-ip"] || req.ip || "unknown");
+  const now = Date.now();
+  const attempt = accessLoginAttempts.get(client) || { count: 0, since: now };
+  if (now - attempt.since > 15 * 60 * 1000) {
+    attempt.count = 0;
+    attempt.since = now;
+  }
+  if (attempt.count >= 5) {
+    return res.status(429).json({ error: "Trop de tentatives. Réessaie dans 15 minutes." });
+  }
+  const candidate = typeof req.body?.password === "string" ? req.body.password : "";
+  if (candidate.length > 128 || !(await passwordMatches(candidate))) {
+    attempt.count += 1;
+    accessLoginAttempts.set(client, attempt);
+    return res.status(401).json({ error: "Mot de passe incorrect." });
+  }
+  accessLoginAttempts.delete(client);
+  const expiresAt = Date.now() + ACCESS_SESSION_MS;
+  const token = await createAccessToken(expiresAt);
+  res.json({ token, expiresAt, expiresIn: ACCESS_SESSION_MS });
+});
+
+app.use(async (req, res, next) => {
+  if (!req.path.startsWith("/api/") || req.method === "OPTIONS") return next();
+  if (req.path === "/api/auth/status" || req.path === "/api/auth/login") return next();
+  // Le job CRON garde son authentification Bearer CRON_SECRET existante.
+  if (req.path === "/api/jobs/daily-report") return next();
+  if (!APP_ACCESS_PASSWORD || !APP_SESSION_SECRET) {
+    return res.status(503).json({ error: "Protection privée non configurée sur le serveur." });
+  }
+  const authorization = String(req.headers.authorization || "");
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  const session = await verifyAccessToken(token);
+  if (!session) return res.status(401).json({ error: "Session absente ou expirée. Déverrouille à nouveau l'application." });
+  req.accessSession = session;
+  next();
+});
+
+app.get("/api/auth/session", (req, res) => {
+  res.json({ valid: true, expiresAt: req.accessSession.expiresAt });
+});
+
 registerIntelligence(app);
 registerIntelligenceAgent(app);
 registerWebPredictionCollectors(app);
