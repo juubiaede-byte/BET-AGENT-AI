@@ -258,13 +258,17 @@ a{overflow-wrap:anywhere}
 <p class="notice">Le nouveau moteur affiche au maximum une sélection principale par rencontre. Si les preuves sont insuffisantes, il affiche explicitement qu'aucun pronostic fiable n'est retenu. Les anciens enregistrements restent conservés dans l'historique ci-dessous.</p>
 <div id="primary-decisions-list" class="notice">Chargement des décisions principales...</div>
 </div>
+<details class="card">
+<summary><strong>Afficher les performances historiques (tous les anciens enregistrements)</strong></summary>
 <div class="controls">
 <button onclick="loadPredictions()">Actualiser</button>
 <button class="secondary" onclick="loadPerformance()">Performances</button>
 </div>
-<div id="performance-list" class="notice">Chargement des performances...</div>
+<div id="performance-list" class="notice">Ouvre cette section puis actualise les performances.</div>
+</details>
 
-<div class="card">
+<details class="card">
+<summary><strong>Ouvrir les laboratoires scientifiques</strong></summary>
 <h3>Laboratoires scientifiques — Évaluation et contrôle</h3>
 <p class="notice">Ces diagnostics utilisent uniquement les enregistrements présents dans la base. Les échantillons incomplets sont exclus ; aucune cote ni aucun résultat n'est inventé.</p>
 <div class="controls">
@@ -273,10 +277,12 @@ a{overflow-wrap:anywhere}
 <button class="secondary" onclick="loadScientificLaboratory('model-disagreement')">Comparer les modèles</button>
 </div>
 <pre id="scientific-laboratory-output" class="notice" style="white-space:pre-wrap;overflow-wrap:anywhere">Choisis un diagnostic pour afficher les résultats.</pre>
-</div>
+</details>
 </div>
 
-<div class="card">
+<details class="card">
+<summary><strong>Historique détaillé — anciens pronostics et filtres</strong></summary>
+<p class="notice">Cette archive conserve les anciens enregistrements. Elle est masquée par défaut pour garder une seule fiche principale par match dans la vue normale. Aucun historique n'est supprimé.</p>
 <h3>Filtrer les pronostics</h3>
 <select id="prediction-status">
 <option value="">Tous les statuts</option>
@@ -298,8 +304,8 @@ a{overflow-wrap:anywhere}
 <option value="TEAM_GOALS_AWAY">Buts équipe extérieure</option>
 </select>
 <button class="secondary" onclick="loadPredictions()">Appliquer les filtres</button>
-<div id="predictions-list" class="notice">Chargement des pronostics...</div>
-</div>
+<div id="predictions-list" class="notice">Ouvre l'historique détaillé puis applique un filtre pour consulter les anciens enregistrements.</div>
+</details>
 
 <div class="card">
 <h3>Actualiser les résultats</h3>
