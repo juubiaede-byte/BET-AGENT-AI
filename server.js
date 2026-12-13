@@ -1348,7 +1348,8 @@ calculation: {
 
 forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
 
-warning: "Estimation statistique basée sur les résultats fournis. Elle ne garantit pas le résultat."
+warning:
+  "Estimation statistique basée sur les résultats fournis. Elle ne garantit pas le résultat."
 
 };
 }
