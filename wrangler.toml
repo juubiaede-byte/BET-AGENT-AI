@@ -12,3 +12,6 @@ enabled = true
 [triggers]
 crons = ["*/15 * * * *"]
 
+# Required by Wrangler's Worker Preview command.
+# Keep Preview-specific bindings and secrets isolated in Cloudflare Preview settings.
+[previews]
