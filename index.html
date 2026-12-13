@@ -375,6 +375,15 @@ body.locked header,body.locked main,body.locked nav{
 <div id="analyze-all-status" class="notice" aria-live="polite">Aucune analyse groupée lancée.</div>
 <button id="refresh-button" onclick="loadMatches()">Actualiser les matchs</button>
 </div>
+<div class="card" id="manual-date-collection">
+<h3>Collecte manuelle par date</h3>
+<p class="notice">Si un match manque dans la liste principale, choisis sa date pour interroger le hub des fournisseurs (BSD, PitchAPI, Highlightly, GOAL API, Skorbot, SportScore et Bet Better). La collecte réutilise le cache valide pour éviter de consommer inutilement les quotas.</p>
+<label for="manual-collection-date" class="small">Date des rencontres</label>
+<input id="manual-collection-date" type="date">
+<button id="manual-collection-button" class="secondary" onclick="collectMatchesByDate()">Lancer la collecte de cette date</button>
+<div id="manual-collection-status" class="notice" aria-live="polite">Aucune collecte manuelle lancée.</div>
+<div id="manual-collection-results"></div>
+</div>
 <div id="matches-list"><div class="loading">Chargement des matchs...</div></div>
 </section>
 
@@ -964,7 +973,79 @@ async function analyzeAllMatches(){
  finally{button.disabled=false;}
 }
 
+async function collectMatchesByDate() {
+  const dateInput = document.getElementById("manual-collection-date");
+  const button = document.getElementById("manual-collection-button");
+  const status = document.getElementById("manual-collection-status");
+  const results = document.getElementById("manual-collection-results");
+  const date = String(dateInput?.value || "").trim();
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+    status.textContent = "Choisis une date valide.";
+    status.className = "notice error";
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Collecte des fournisseurs en cours pour le " + date + "…";
+  status.className = "notice";
+  results.replaceChildren();
+  try {
+    const data = await api("/api/providers/football/matches?date=" + encodeURIComponent(date));
+    const matches = Array.isArray(data.matches) ? data.matches : [];
+    status.textContent = (data.cached ? "Résultats du cache" : "Nouvelle collecte") +
+      " • " + matches.length + " rencontre(s) trouvée(s) • " +
+      Number(data.matchedAcrossProviders || 0) + " confirmée(s) par plusieurs fournisseurs.";
+    const providerBox = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "État des fournisseurs";
+    providerBox.appendChild(summary);
+    (data.providerStatus || []).forEach(provider => {
+      const line = document.createElement("p");
+      line.className = "small";
+      line.textContent = provider.provider + " : " + provider.status +
+        (provider.error ? " — " + provider.error : "");
+      providerBox.appendChild(line);
+    });
+    results.appendChild(providerBox);
+    if (!matches.length) {
+      addText(results, "p", "Aucun match normalisé trouvé pour cette date. Consulte l'état des fournisseurs ci-dessus : certains flux peuvent être indisponibles ou ne pas fournir de calendrier pour cette date.", "notice");
+      return;
+    }
+    matches.forEach(match => {
+      const card = document.createElement("div");
+      card.className = "match";
+      addText(card, "div", match.competition || "Compétition non précisée", "match-league");
+      const teams = document.createElement("div");
+      teams.className = "match-teams";
+      addText(teams, "span", match.home || "Domicile");
+      addText(teams, "span", "VS", "score");
+      addText(teams, "span", match.away || "Extérieur");
+      card.appendChild(teams);
+      addText(card, "p", (match.kickoff ? formatDate(match.kickoff) : "Horaire non confirmé") +
+        (match.status ? " • " + match.status : ""), "match-info");
+      addText(card, "p", "Sources : " + (Array.isArray(match.providers) ? match.providers.join(", ") : "non précisées") +
+        " • " + Number(match.providerCount || 0) + " fournisseur(s)", "small");
+      if (match.matchQuality === "strong_multi_provider_match") {
+        addText(card, "p", "Rencontre corroborée par plusieurs fournisseurs.", "success");
+      } else if (!match.kickoff) {
+        addText(card, "p", "Horaire non confirmé : vérification nécessaire avant toute analyse.", "notice");
+      }
+      results.appendChild(card);
+    });
+  } catch (error) {
+    status.textContent = "Échec de la collecte : " + error.message;
+    status.className = "notice error";
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadMatches() {
+  const manualDate = document.getElementById("manual-collection-date");
+  if (manualDate && !manualDate.value) {
+    const localToday = new Date();
+    manualDate.value = [localToday.getFullYear(), String(localToday.getMonth()+1).padStart(2,"0"), String(localToday.getDate()).padStart(2,"0")].join("-");
+  }
+
   const container = document.getElementById("matches-list");
   const button = document.getElementById("refresh-button");
 
