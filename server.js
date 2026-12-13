@@ -1084,6 +1084,66 @@ message: error.message
 // MATCHS DANS LES 48 PROCHAINES HEURES
 // =====================================
 
+// =====================================
+// MATCHS EN DIRECT + VOTES + PRONOSTICS
+// =====================================
+
+app.get("/api/live", async (req, res) => {
+try {
+  const now = new Date();
+  const dateFrom = now.toISOString().slice(0, 10);
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const result = await footballDataFetch(`matches?dateFrom=${dateFrom}&dateTo=${tomorrow}`, 90 * 1000);
+  const liveStatuses = new Set(["IN_PLAY", "PAUSED", "EXTRA_TIME", "PENALTY_SHOOTOUT", "LIVE"]);
+  const matches = safeArray(result.data.matches).filter(match =>
+    liveStatuses.has(String(match.status || "").toUpperCase())
+  );
+  const fixtureIds = matches.filter(match => match.id != null)
+    .map(match => `"football-data:${String(match.id).replace(/[^0-9]/g, "")}"`)
+    .filter(id => id !== '"football-data:"');
+  let predictions = [];
+  let polls = [];
+  if (fixtureIds.length) {
+    predictions = await dbRequest(`predictions?fixture_id=in.(${fixtureIds.join(",")})&status=eq.pending&select=fixture_id,home_team,away_team,market,selection,line,probability,match_start&order=probability.desc&limit=500`);
+  }
+  try {
+    polls = await dbRequest("community_polls?select=id,event_name,question,observed_at,source_url,total_votes,community_poll_options(label,votes,percentage)&order=observed_at.desc&limit=300");
+  } catch (pollError) {
+    console.warn("Votes live indisponibles:", pollError.message);
+  }
+  const norm = value => String(value || "").toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const response = matches.map(match => {
+    const fixtureId = `football-data:${match.id}`;
+    const home = match.homeTeam?.name || "Domicile";
+    const away = match.awayTeam?.name || "Extérieur";
+    const relatedPolls = polls.filter(poll => {
+      const pollText = norm(poll.event_name + " " + poll.question);
+      return norm(home) && norm(away) && pollText.includes(norm(home)) && pollText.includes(norm(away));
+    }).slice(0, 5);
+    const saved = predictions.filter(item => item.fixture_id === fixtureId)
+      .filter(item => ["1X2", "DOUBLE_CHANCE", "TOTAL_GOALS", "BTTS", "EXACT_SCORE"].includes(item.market))
+      .sort((a, b) => Number(b.probability || 0) - Number(a.probability || 0)).slice(0, 5);
+    const currentScore = match.score?.fullTime;
+    return {
+      id: match.id, fixtureId, competition: match.competition?.name || "Compétition",
+      home, away, status: match.status, utcDate: match.utcDate,
+      score: { home: currentScore?.home ?? null, away: currentScore?.away ?? null },
+      predictions: saved,
+      predictionLabel: saved.length ? "Probabilités calculées avant le match, non recalculées en direct." : "Aucun pronostic préalable enregistré pour ce match.",
+      polls: relatedPolls,
+      votesAvailable: relatedPolls.reduce((sum, poll) => sum + Number(poll.total_votes || 0), 0)
+    };
+  });
+  res.json({
+    provider: "Football-Data.org", results: response.length, matches: response,
+    updatedAt: new Date().toISOString(), refreshSeconds: 120, cache: result.fromCache,
+    note: "Les votes proviennent uniquement des sondages communautaires importés. Les probabilités affichées sont des calculs pré-match, pas une prédiction recalculée avec les événements du direct."
+  });
+} catch (error) {
+  res.status(error.status || 500).json({ error: error.message, matches: [], quotas: await getUsage().catch(() => null) });
+}
+});
+
 app.get("/api/fixtures", async (req, res) => {
 try {
 await scheduledCleanup();
@@ -1598,7 +1658,7 @@ if (!home || !away || !fixtureId || !matchStart) {
 const kickoff = new Date(matchStart);  
 const now = new Date();  
 const end = new Date(  
-  now.getTime() + 12 * 60 * 60 * 1000  
+  now.getTime() + 48 * 60 * 60 * 1000  
 );  
 
 if (  
@@ -1607,7 +1667,7 @@ if (
   kickoff > end  
 ) {  
   throw httpError(  
-    "Ce match n'est pas dans les 12 prochaines heures.",  
+    "Ce match n'est pas dans les 48 prochaines heures.",  
     400  
   );  
 }  
