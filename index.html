@@ -2645,6 +2645,7 @@ function showAccessGate(message) {
   const gate = document.getElementById("access-gate");
   const feedback = document.getElementById("access-feedback");
   if (gate) gate.hidden = false;
+  window.BET_AGENT_AUTHENTICATED = false;
   document.body.classList.add("locked");
   if (feedback && message) feedback.textContent = message;
   const password = document.getElementById("access-password");
@@ -2654,6 +2655,8 @@ function showAccessGate(message) {
 function hideAccessGate(expiresAt) {
   const gate = document.getElementById("access-gate");
   if (gate) gate.hidden = true;
+  window.BET_AGENT_AUTHENTICATED = true;
+  window.dispatchEvent(new Event("bet-agent-unlocked"));
   document.body.classList.remove("locked");
   if (accessExpiryTimer) window.clearTimeout(accessExpiryTimer);
   const remaining = Math.max(0, Number(expiresAt) - Date.now());
