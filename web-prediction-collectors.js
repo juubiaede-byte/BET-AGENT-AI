@@ -9,7 +9,8 @@ const SOURCE_CONFIG = [
     accessMode: "authorized_public_pages",
     pages: [
       { url: "https://accuratepredict.com/football-predictions/today", dayOffset: 0 },
-      { url: "https://accuratepredict.com/football-predictions/tomorrow", dayOffset: 1 }
+      { url: "https://accuratepredict.com/football-predictions/tomorrow", dayOffset: 1 },
+      { url: "https://accuratepredict.com/live-football-predictions", dayOffset: 0, pageType: "live" }
     ]
   },
   {
@@ -121,15 +122,16 @@ function parseAccurateRows(html, page, observedAt) {
     const fixtureCell = cells.find(function (x) { return /\bvs\.?\b/i.test(x); });
     const fixture = splitFixture(fixtureCell || all);
     const time = cells.find(function (x) { return /^(?:LIVE|\d{1,2}:\d{2})$/i.test(x.trim()); });
-    if (!fixture || !time || /^LIVE$/i.test(time)) continue;
+    const isLive = Boolean(time && /^LIVE$/i.test(time.trim()));
+    if (!fixture || !time) continue;
     const tipCell = cells.find(function (x) {
       return /^(?:1|X|2|1X|X2|12|GG|BTTS|O(?:VER)?\s*\d+(?:\.\d+)?|U(?:NDER)?\s*\d+(?:\.\d+)?)$/i.test(x.trim());
     });
     const probCell = cells.find(function (x) { return /^\d{1,3}(?:\.\d+)?%$/.test(x.trim()); });
     const oddsCell = cells.find(function (x) { return /^(?:—|-|N\/A|\d+(?:\.\d{1,3})?)$/i.test(x.trim()); });
     const mapped = marketFromTip(tipCell);
-    const kickoff = eventStartFromWAT(date, time);
-    if (!mapped || !kickoff) continue;
+    const kickoff = isLive ? null : eventStartFromWAT(date, time);
+    if (!mapped || (!kickoff && !isLive)) continue;
     const probability = probCell ? Number(probCell.replace("%", "")) : null;
     const odds = oddsCell && /^\d/.test(oddsCell) ? Number(oddsCell) : null;
     const sourceItemId = sha256([
@@ -142,6 +144,8 @@ function parseAccurateRows(html, page, observedAt) {
       eventName: fixture.eventName,
       competition: fixture.competition,
       eventStart: kickoff,
+      matchStatus: isLive ? "LIVE" : "SCHEDULED",
+      pageType: page.pageType || "daily",
       market: mapped.market,
       selection: mapped.selection,
       line: mapped.line == null ? null : mapped.line,
