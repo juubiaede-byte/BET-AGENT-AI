@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const { buildExternalEvidence, eventMatchesFixture, normalizeTeamName } = require("../external-evidence-engine");
 const kickoff = "2026-12-13T15:00:00.000Z";
-const now = Date.parse("2026-12-13T12:00:00.000Z";
+const now = Date.parse("2026-12-13T12:00:00.000Z");
 const rows = [
   { source_name:"AccuratePredict",source_item_id:"a1",event_name:"Arsenal FC vs AFC Bournemouth",event_start:kickoff,market:"1X2",selection:"1",probability:61,odds:1.7,published_at:"2026-12-13T08:00:00Z",status:"pending" },
   { source_name:"IndependentFeed",source_item_id:"b1",event_name:"Arsenal vs Bournemouth",event_start:kickoff,market:"1X2",selection:"1",probability:64,odds:1.6,published_at:"2026-12-13T09:00:00Z",status:"pending" },
