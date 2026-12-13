@@ -1757,6 +1757,56 @@ res.status(error.status || 400).json({
 }
 });
 
+
+// =====================================
+// ANALYSE AUTOMATIQUE PAR LOTS
+
+async function getRecentTeamForm(teamId, venue) {
+  if (!teamId) throw httpError("Identifiant d'équipe indisponible.",422);
+  const result=await footballDataFetch(`teams/${encodeURIComponent(teamId)}/matches?status=FINISHED&limit=100`,6*60*60*1000);
+  const matches=safeArray(result.data.matches).filter(m=>{
+    const x=m.score?.fullTime;
+    return m.status==="FINISHED"&&Number.isInteger(x?.home)&&Number.isInteger(x?.away);
+  }).sort((a,b)=>new Date(b.utcDate)-new Date(a.utcDate));
+  const exact=matches.filter(m=>venue==="HOME"?Number(m.homeTeam?.id)===Number(teamId):Number(m.awayTeam?.id)===Number(teamId));
+  const selected=(exact.length>=3?exact:matches).slice(0,5);
+  if(selected.length<3)throw httpError("Historique insuffisant : moins de 3 résultats terminés disponibles.",422);
+  return {form:selected.map(m=>{const isHome=Number(m.homeTeam?.id)===Number(teamId);return {gf:isHome?m.score.fullTime.home:m.score.fullTime.away,ga:isHome?m.score.fullTime.away:m.score.fullTime.home};}),exactVenue:exact.length>=3,matchesUsed:selected.length,cache:result.fromCache};
+}
+async function saveFixtureAnalysis(fixture,forms){
+  const homeName=validateTeamName(fixture.homeTeam?.name,"Nom équipe domicile"),awayName=validateTeamName(fixture.awayTeam?.name,"Nom équipe extérieure");
+  const kickoff=new Date(fixture.utcDate),now=new Date();
+  if(!Number.isFinite(kickoff.getTime())||kickoff<now||kickoff>new Date(now.getTime()+48*60*60*1000))throw httpError("Rencontre hors de la fenêtre des 48 prochaines heures.",422);
+  const fixtureKey="football-data:"+String(fixture.id);
+  const existing=await dbRequest(`match_analyses?fixture_id=eq.${encodeURIComponent(fixtureKey)}&expires_at=gt.${encodeURIComponent(now.toISOString())}&select=id&limit=1`);
+  if(existing.length)return {fixtureId:fixtureKey,status:"already_analyzed",home:homeName,away:awayName};
+  const analysis=analyzeMatch({name:homeName,homeForm:forms.home.form},{name:awayName,awayForm:forms.away.form});
+  analysis.dataQuality={provider:"Football-Data.org",homeVenueHistory:forms.home.exactVenue?"Domicile confirmé":"Forme générale faute de 3 matchs à domicile",awayVenueHistory:forms.away.exactVenue?"Extérieur confirmé":"Forme générale faute de 3 matchs à l'extérieur",homeMatches:forms.home.matchesUsed,awayMatches:forms.away.matchesUsed,warning:"Estimation Poisson sur les résultats terminés disponibles ; absences, compositions et cotes non intégrées automatiquement."};
+  const created=new Date(),expires=new Date(created.getTime()+MAX_ANALYSIS_AGE);
+  await dbRequest("match_analyses",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({fixture_id:fixtureKey,home_team:homeName,away_team:awayName,match_start:kickoff.toISOString(),analysis,created_at:created.toISOString(),expires_at:expires.toISOString()})});
+  const predictions=await saveAutomaticPredictions({fixtureId:fixtureKey,home:homeName,away:awayName,kickoff:kickoff.toISOString(),analysis});
+  return {fixtureId:fixtureKey,status:"analyzed",home:homeName,away:awayName,predictionsGenerated:predictions.length,predictionsAvailable:predictions.filter(x=>x.status==="pending").length,dataQuality:analysis.dataQuality};
+}
+app.post("/api/analyze/batch",async(req,res)=>{
+ try{
+  const all=safeArray(req.body?.fixtures).slice(0,100),offset=Math.max(0,Math.floor(Number(req.body?.offset)||0)),batchSize=Math.min(2,Math.max(1,Math.floor(Number(req.body?.batchSize)||2)));
+  if(!all.length)throw httpError("Aucun match transmis à analyser.",400);
+  if(offset>=all.length)return res.json({status:"completed",total:all.length,processed:0,nextIndex:all.length,done:true,results:[]});
+  const results=[];let nextIndex=offset,rateLimited=false;
+  for(const fixture of all.slice(offset,offset+batchSize)){
+   try{
+    if(!fixture?.id||!fixture.homeTeam?.id||!fixture.awayTeam?.id)throw httpError("Identifiants des équipes absents : analyse automatique impossible.",422);
+    const [home,away]=await Promise.all([getRecentTeamForm(fixture.homeTeam.id,"HOME"),getRecentTeamForm(fixture.awayTeam.id,"AWAY")]);
+    results.push(await saveFixtureAnalysis(fixture,{home,away}));nextIndex++;
+   }catch(error){
+    if(error.status===429){rateLimited=true;break;}
+    results.push({fixtureId:fixture?.id==null?null:"football-data:"+fixture.id,status:"failed",home:fixture?.homeTeam?.name||"",away:fixture?.awayTeam?.name||"",error:error.message});nextIndex++;
+   }
+  }
+  res.json({status:nextIndex>=all.length?"completed":rateLimited?"rate_limited":"processing",total:all.length,processed:nextIndex-offset,nextIndex,done:nextIndex>=all.length,rateLimited,results,quotas:await getUsage().catch(()=>null),note:"Les rencontres sans historique suffisant sont signalées ; aucun pronostic n'est inventé."});
+ }catch(error){res.status(error.status||500).json({error:error.message});}
+});
+
 // =====================================
 // LISTE DES PRONOSTICS
 // =====================================
