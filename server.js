@@ -357,7 +357,7 @@ cacheDuration = CACHE_FIXTURES_MS
 ) {
 if (!FOOTBALL_DATA_TOKEN) {
 throw httpError(
-"Jeton FOOTBALL_DATA_TOKEN manquant dans Render.",
+"Jeton FOOTBALL_DATA_TOKEN manquant dans les secrets Cloudflare du Worker.",
 503
 );
 }
