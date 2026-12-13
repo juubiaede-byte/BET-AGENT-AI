@@ -419,7 +419,7 @@ quotas: await getUsage().catch(() => null)
 async function footballChartsFetch(endpoint) {
 if (!FOOTBALL_CHARTS_KEY) {
 throw httpError(
-"Clé FOOTBALL_CHARTS_KEY manquante dans Render.",
+"Clé FOOTBALL_CHARTS_KEY manquante dans les secrets Cloudflare du Worker.",
 503
 );
 }
