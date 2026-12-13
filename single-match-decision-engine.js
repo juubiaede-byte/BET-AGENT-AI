@@ -228,7 +228,7 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
   }
 
   // Handicaps asiatiques : les lignes entières sont conditionnelles au remboursement en cas d'égalité.
-  for (const handicap of [-1.5, -0.5, 0.5, 1.5]) {
+  for (const handicap of [-2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2]) {
     let homeWinWithHandicap = 0, awayWinWithHandicap = 0, push = 0;
     for (const score of matrix) {
       const adjusted = score.home + handicap - score.away;
@@ -310,6 +310,7 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     line: best.line,
     probability: best.probability,
     label: best.label,
+    primaryEligible: best.primaryEligible,
     odds: best.odds,
     valueAssessment: best.valueAssessment
   } : null;
