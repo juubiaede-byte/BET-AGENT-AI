@@ -162,7 +162,7 @@ function registerFootballProviderHub(app, cacheStore = {}) {
   const inFlight = new Map();
 
   async function collectDate(date) {
-    const cacheKey = "hub:" + date;
+    const cacheKey = "hub:v2:" + date;
     const existing = cache.get(cacheKey);
     if (existing && Date.now() - existing.time < CACHE_TTL_MS) {
       return { ...existing.value, cached: true, providers: existing.value.providers.map(item => ({ ...item, cached: true })) };
@@ -172,7 +172,7 @@ function registerFootballProviderHub(app, cacheStore = {}) {
     const task = (async () => {
       if (typeof cacheStore.getCache === "function") {
         try {
-          const saved = await cacheStore.getCache("football-provider-hub:" + date);
+          const saved = await cacheStore.getCache("football-provider-hub:v2:" + date);
           if (saved && Array.isArray(saved.providers) && Array.isArray(saved.normalizedMatches?.matches)) {
             cache.set(cacheKey, { time: Date.now(), value: saved });
             return { ...saved, cached: true, providers: saved.providers.map(item => ({ ...item, cached: true })) };
@@ -181,13 +181,25 @@ function registerFootballProviderHub(app, cacheStore = {}) {
           console.warn("Football provider persistent cache read:", error.message);
         }
       }
-      const names = [...Object.keys(KEYED), ...Object.keys(PUBLIC), "Bet Better"];
+      const names = Object.keys(KEYED).filter(name => name !== "PlayerElo").concat(Object.keys(PUBLIC), "Bet Better");
       const settled = await Promise.all(names.map(async name => {
         try { return await collectOne(name, date); }
         catch (error) {
           return resultShape(name, Boolean(KEYED[name] ? process.env[KEYED[name].env] : true), null, String(error.message || error).slice(0, 240), false);
         }
       }));
+      // PlayerElo is a player-rating source, not a fixture calendar.
+      // Do not spend its limited quota during every match collection.
+      settled.push({
+        provider: "PlayerElo",
+        configured: Boolean(process.env.PLAYER_ELO_API_KEY),
+        status: "deferred",
+        freshness: { status: "not_collected", checkedAt: new Date().toISOString() },
+        cached: false,
+        collectedAt: new Date().toISOString(),
+        data: null,
+        error: "Collecte reportée : PlayerElo est réservé à un futur enrichissement ponctuel des joueurs, pas à la collecte des matchs."
+      });
       const providers = settled.map(item => ({
         ...item,
         data: item.data == null ? null : boundedPreview(item.data)
