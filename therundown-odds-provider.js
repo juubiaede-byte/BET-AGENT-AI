@@ -116,11 +116,25 @@ async function waitForRateSlot() {
   if (wait) await new Promise(resolve => setTimeout(resolve, wait));
   lastRequestAt = Date.now();
 }
-async function loadSportDate(sportId, date, apiKey) {
-  const key = sportId + ":" + date, cached = cache.get(key);
+async function loadSportDate(sportId, date, apiKey, cacheStore = {}) {
+  const key = sportId + ":" + date;
+  const persistentKey = "therundown:v1:" + key;
+  const cached = cache.get(key);
   if (cached && cached.expiresAt > Date.now()) return { events: cached.events, cached: true };
+  if (typeof cacheStore.getCache === "function") {
+    try {
+      const saved = await cacheStore.getCache(persistentKey);
+      if (saved && Array.isArray(saved.events)) {
+        cache.set(key, { events: saved.events, expiresAt: Date.now() + CACHE_TTL_MS });
+        return { events: saved.events, cached: true };
+      }
+    } catch (error) {
+      // Le cache mémoire reste un repli si la base de cache n'est pas accessible.
+    }
+  }
   if (inFlight.has(key)) return inFlight.get(key);
   const task = (async () => {
+    if (typeof cacheStore.reserveRequest === "function") await cacheStore.reserveRequest("THERERUNDOWN");
     await waitForRateSlot();
     const params = new URLSearchParams({
       market_ids: "1,2,3", affiliate_ids: "19,22,23",
@@ -138,13 +152,17 @@ async function loadSportDate(sportId, date, apiKey) {
       if (!response.ok) throw new Error("TheRundown HTTP " + response.status + ".");
       const events = Array.isArray(data) ? data : Array.isArray(data.events) ? data.events : [];
       cache.set(key, { events, expiresAt: Date.now() + CACHE_TTL_MS });
+      if (typeof cacheStore.setCache === "function") {
+        try { await cacheStore.setCache(persistentKey, "THERERUNDOWN", { events }, CACHE_TTL_MS); }
+        catch (error) { /* Le cache mémoire reste actif. */ }
+      }
       return { events, cached: false, datapoints: response.headers.get("X-Datapoints") || null };
     } finally { clearTimeout(timer); inFlight.delete(key); }
   })();
   inFlight.set(key, task);
   return task;
 }
-async function getTheRundownOdds({ competition, home, away, kickoff } = {}) {
+async function getTheRundownOdds({ competition, home, away, kickoff, cacheStore = {} } = {}) {
   const apiKey = process.env.THERUNDOWN_API_KEY || "";
   if (!apiKey) return { status: "not_configured", odds: [], reason: "Secret THERUNDOWN_API_KEY absent." };
   const sport = sportForCompetition(competition);
@@ -152,7 +170,7 @@ async function getTheRundownOdds({ competition, home, away, kickoff } = {}) {
   const start = new Date(kickoff);
   if (!Number.isFinite(start.getTime())) return { status: "invalid_fixture", odds: [], reason: "Date du match invalide." };
   try {
-    const snapshot = await loadSportDate(sport.id, start.toISOString().slice(0, 10), apiKey);
+    const snapshot = await loadSportDate(sport.id, start.toISOString().slice(0, 10), apiKey, cacheStore);
     const event = findExactEvent(snapshot.events, home, away, start.toISOString());
     if (!event) return {
       status: "event_not_matched", odds: [], sportId: sport.id, cached: snapshot.cached,
