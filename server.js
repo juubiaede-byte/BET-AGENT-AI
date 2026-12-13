@@ -7,6 +7,8 @@ const buildOutcomeBasinAtlas = require("./outcome-basin-atlas");
 const { evaluateHistoricalPredictions } = require("./historical-evaluation-engine");
 const { buildModelDisagreement } = require("./model-disagreement-engine");
 const { auditDataQuality } = require("./data-quality-audit");
+const { runMonteCarlo } = require("./monte-carlo-engine");
+const { buildDiscoveryResearch } = require("./discovery-research-engine");
 
 const app = express();
 app.use(cors());
@@ -1353,6 +1355,10 @@ calculation: {
 forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
 
 outcomeBasinAtlas: buildOutcomeBasinAtlas({ expectedGoals: { home: expectedHome, away: expectedAway } }),
+
+  monteCarlo: runMonteCarlo({ expectedGoals: { home: expectedHome, away: expectedAway }, simulations: 10000 }),
+
+  discoveryResearch: buildDiscoveryResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
 
 warning:
   "Estimation statistique basée sur les résultats fournis. Elle ne garantit pas le résultat."
