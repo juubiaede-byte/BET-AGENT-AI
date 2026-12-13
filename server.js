@@ -3013,6 +3013,31 @@ error: error.message
 // COMPTEUR ET ETAT DU SERVEUR
 // =====================================
 
+// STORAGE MONITORING + EXPLICIT CLEANUP
+app.get("/api/storage", async (req, res) => {
+  try {
+    const result = await dbRequest("rpc/bet_agent_storage_maintenance", { method:"POST", body:JSON.stringify({p_action:"stats",p_scope:null}) });
+    res.json(result);
+  } catch (error) { res.status(503).json({error:error.message,storage:"unavailable"}); }
+});
+app.post("/api/storage/preview", async (req, res) => {
+  try {
+    const scope=String(req.body?.scope||"");
+    if (!["technical","archives"].includes(scope)) throw httpError("Catégorie invalide.",400);
+    const result=await dbRequest("rpc/bet_agent_storage_maintenance",{method:"POST",body:JSON.stringify({p_action:"preview",p_scope:scope})});
+    res.json(result);
+  } catch(error) { res.status(error.status||500).json({error:error.message}); }
+});
+app.post("/api/storage/clean", async (req, res) => {
+  try {
+    const scope=String(req.body?.scope||"");
+    if (!["technical","archives"].includes(scope)) throw httpError("Catégorie invalide.",400);
+    if(req.body?.confirmation!=="SUPPRIMER 50%") throw httpError("Confirmation explicite requise.",400);
+    const result=await dbRequest("rpc/bet_agent_storage_maintenance",{method:"POST",body:JSON.stringify({p_action:"execute",p_scope:scope})});
+    res.json(result);
+  } catch(error) { res.status(error.status||500).json({error:error.message}); }
+});
+
 app.get("/api/usage", async (req, res) => {
 try {
 await scheduledCleanup();
