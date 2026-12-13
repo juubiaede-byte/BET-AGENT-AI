@@ -3,6 +3,7 @@ const cors = require("cors");
 const registerIntelligence = require("./intelligence");
 const registerIntelligenceAgent = require("./intelligence-agent");
 const { registerWebPredictionCollectors } = require("./web-prediction-collectors");
+const { registerFootballProviderHub } = require("./football-provider-hub");
 const registerAiSupervisor = require("./ai-supervisor");
 const buildForecastResearch = require("./forecast-research-engine");
 const buildOutcomeBasinAtlas = require("./outcome-basin-atlas");
@@ -153,6 +154,7 @@ app.get("/api/auth/session", (req, res) => {
 registerIntelligence(app);
 registerIntelligenceAgent(app);
 registerWebPredictionCollectors(app);
+registerFootballProviderHub(app);
 const aiSupervisor = registerAiSupervisor(app);
 
 const PORT = process.env.PORT || 3000;
