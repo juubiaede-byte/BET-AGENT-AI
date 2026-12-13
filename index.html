@@ -1849,6 +1849,23 @@ async function loadPrimaryDecisions() {
         addText(card, "p", "Cette issue est la plus probable parmi les trois, pas une certitude ni une sélection validée.", "small");
       }
       if (probs.homeWin != null) addText(card, "p", "Probabilités 1X2 : domicile " + probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%", "small");
+      const matchStats = analysis.matchStatistics || {};
+      const statLabels = {
+        corners: "corners",
+        shots: "tirs",
+        shotsOnTarget: "tirs cadrés",
+        fouls: "fautes",
+        yellowCards: "cartons jaunes",
+        redCards: "cartons rouges"
+      };
+      const statParts = Object.entries(statLabels)
+        .filter(([key]) => matchStats.metrics?.[key]?.status === "available")
+        .map(([key, label]) => label + " ≈ " + matchStats.metrics[key].expectedTotal);
+      if (statParts.length) {
+        addText(card, "p", "Moyennes historiques (open-matchday) : " + statParts.join(" • ") + ". Ce ne sont pas encore des probabilités de marché.", "small");
+      } else if (matchStats.status && !["unsupported_competition", "unavailable"].includes(matchStats.status)) {
+        addText(card, "p", "Statistiques historiques : échantillon insuffisant pour calculer des moyennes fiables.", "small");
+      }
       const contextual = analysis.contextualAnalysis || {};
       const evidence = contextual.evidence || {};
       if (evidence.standings) {
