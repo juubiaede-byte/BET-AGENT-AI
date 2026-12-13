@@ -17,7 +17,7 @@ Le moteur est déterministe et local. Il n'ajoute aucun fournisseur, aucune API,
 
 ## Lecture du résultat
 
-- **Carte 31 × 31** : vert = victoire domicile dominante, or = nul dominant, bleu = victoire extérieure dominante. Le centre blanc représente les paramètres initiaux.
+- **Carte 31 × 31** : vert = victoire domicile dominante, or = nul dominant, bleu = victoire extérieure dominante. Le contour blanc représente les paramètres initiaux.
 - **Part du bassin central** : proportion des 961 cellules qui conservent l'issue dominante du centre.
 - **Frontière la plus proche** : plus petite perturbation combinée repérée qui fait changer cette issue.
 - **Bascule sur un seul axe** : variation minimale du seul taux domicile ou extérieur qui change le résultat dominant.
