@@ -9,6 +9,7 @@ const { buildModelDisagreement } = require("./model-disagreement-engine");
 const { auditDataQuality } = require("./data-quality-audit");
 const { runMonteCarlo } = require("./monte-carlo-engine");
 const { buildDiscoveryResearch } = require("./discovery-research-engine");
+const { buildResearchPriority } = require("./research-priority-engine");
 
 const app = express();
 app.use(cors());
@@ -1359,6 +1360,19 @@ outcomeBasinAtlas: buildOutcomeBasinAtlas({ expectedGoals: { home: expectedHome,
   monteCarlo: runMonteCarlo({ expectedGoals: { home: expectedHome, away: expectedAway }, simulations: 10000 }),
 
   discoveryResearch: buildDiscoveryResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
+
+  researchPriority: buildResearchPriority({
+    homeForm: homeHomeForm,
+    awayForm: awayAwayForm,
+    forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
+    atlas: buildOutcomeBasinAtlas({ expectedGoals: { home: expectedHome, away: expectedAway } }),
+    disagreement: buildModelDisagreement({
+      probabilities: { homeWin: percent(homeWin), draw: percent(draw), awayWin: percent(awayWin) },
+      forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
+      outcomeBasinAtlas: buildOutcomeBasinAtlas({ expectedGoals: { home: expectedHome, away: expectedAway } }),
+      monteCarlo: runMonteCarlo({ expectedGoals: { home: expectedHome, away: expectedAway }, simulations: 10000 })
+    })
+  }),
 
 warning:
   "Estimation statistique basée sur les résultats fournis. Elle ne garantit pas le résultat."
