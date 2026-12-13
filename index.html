@@ -68,6 +68,7 @@ a{overflow-wrap:anywhere}
 .basin-map{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:2px;width:100%;max-width:520px;margin:14px auto}.basin-cell{display:block;min-width:0;aspect-ratio:1;border-radius:2px;background:#294238}.basin-home{background:#24865e}.basin-draw{background:#b18d3e}.basin-away{background:#456d9c}.basin-center{outline:2px solid #fff;outline-offset:1px;z-index:1}.basin-legend-swatch.basin-center{background:#fff}.basin-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:10px 0}.basin-legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#c0d4ca}.basin-legend-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}.basin-axis{font-size:11px;color:#91a69d;text-align:center;line-height:1.5}
 
 
+.legacy-manual-analysis{display:none!important}.analysis-action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.analysis-deep-output{margin-top:12px}.analysis-provider-row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 /* BET AGENT AI — interface moderne responsive */
 :root{
   color-scheme:dark;
@@ -379,7 +380,10 @@ body.locked header,body.locked main,body.locked nav{
 
 <!-- ANALYSE -->
 <section id="analysis">
-<h2>✦ Analyse Poisson 4.5</h2>
+<h2>✦ Analyses des matchs</h2>
+<div class="card"><p class="notice">Ici, tu retrouves les analyses des rencontres programmées. Choisis un match dans Matchs ou Coupon du jour, puis approfondis uniquement les rencontres qui t'intéressent.</p><button class="secondary" onclick="loadAnalysisRecords()">Actualiser les analyses</button><div id="analysis-selected-fixture" class="notice" style="margin-top:12px">Aucun match sélectionné. Choisis une rencontre dans Matchs ou Coupon du jour.</div></div>
+<div id="analysis-records-list"><div class="loading">Chargement des analyses enregistrées...</div></div>
+<div class="legacy-manual-analysis" hidden>h2>✦ Analyse Poisson 4.5</h2>
 
 <div class="card">
 <h3>1. Type d'analyse</h3>
@@ -476,7 +480,11 @@ body.locked header,body.locked main,body.locked nav{
 <button class="secondary" onclick="loadHistory()">Actualiser l'historique</button>
 <div id="history-list" class="notice">Appuie sur Actualiser pour consulter les analyses enregistrées.</div>
 </div>
+</div>
 </section>
+
+<!-- COUPON DU JOUR -->
+<section id="coupon"><h2>🎯 Coupon du jour</h2><div class="card"><p class="notice">Les matchs programmés aujourd’hui et leur décision principale. Sans analyse ou sans preuves suffisantes, aucune sélection n’est proposée.</p><button id="coupon-refresh" onclick="loadCouponToday()">Actualiser le coupon</button><p id="coupon-date" class="small"></p><div id="coupon-list"><div class="loading">Chargement du coupon du jour...</div></div></div></section>
 
 <!-- PRONOSTICS -->
 <section id="predictions">
@@ -569,6 +577,7 @@ body.locked header,body.locked main,body.locked nav{
 <h3>État des connexions</h3>
 <button id="providers-button" onclick="testProviders()">Tester les fournisseurs</button>
 <div id="providers-list"><p class="notice">Appuie sur le bouton pour vérifier les connexions.</p></div>
+<p class="small">Les 8 fournisseurs du hub centralisé sont testés ici séparément des 3 fournisseurs historiques.</p>
 </div>
 
 <div class="card">
@@ -640,6 +649,7 @@ body.locked header,body.locked main,body.locked nav{
   <p class="nav-caption">ESPACE DE TRAVAIL</p>
   <button data-target="home" class="active" onclick="show('home')"><span class="nav-icon">⌂</span><span>Accueil</span></button>
   <button data-target="matches" onclick="show('matches')"><span class="nav-icon">⚽</span><span>Matchs</span></button>
+  <button data-target="coupon" onclick="show('coupon')"><span class="nav-icon">🎯</span><span>Coupon du jour</span></button>
   <button data-target="live" onclick="show('live')"><span class="nav-icon">◉</span><span>Centre LIVE</span></button>
   <button data-target="analysis" onclick="show('analysis')"><span class="nav-icon">✦</span><span>Analyse</span></button>
   <button data-target="predictions" onclick="show('predictions')"><span class="nav-icon">▤</span><span>Pronostics</span></button>
@@ -751,6 +761,8 @@ function show(id) {
   window.scrollTo(0, 0);
 
   if (id === "matches" && fixtures.length === 0) loadMatches();
+  if (id === "analysis") loadAnalysisRecords();
+  if (id === "coupon") loadCouponToday();
   if (id === "live") loadLive();
 
   if (id === "settings") {
@@ -1051,6 +1063,16 @@ function selectFixture(match) {
   document.getElementById("manual-home-name").value = home;
   document.getElementById("manual-away-name").value = away;
 
+  const selectedPanel = document.getElementById("analysis-selected-fixture");
+  if (selectedPanel) {
+    selectedPanel.replaceChildren();
+    addText(selectedPanel,"p",home+" — "+away,"green");
+    addText(selectedPanel,"p",(match.competition?.name||"Compétition inconnue")+" • "+formatDate(match.utcDate),"small");
+    const action=document.createElement("button");
+    action.textContent="Lancer l’analyse automatique";
+    action.addEventListener("click",()=>analyzeSingleFixture(match,selectedPanel));
+    selectedPanel.appendChild(action);
+  }
   const display = document.getElementById("selected-match");
   display.replaceChildren();
 
