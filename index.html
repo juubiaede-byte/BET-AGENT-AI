@@ -1246,6 +1246,48 @@ function displayAnalysis(data, container) {
   }
 
   container.appendChild(card);
+
+  const research = analysis.forecastResearch;
+  if (research) {
+    const lab = document.createElement("div");
+    lab.className = "card";
+    addText(lab, "h3", "Laboratoire de robustesse du pronostic");
+    addText(lab, "p", research.researchVerdict || "Diagnostic expérimental", "green");
+    addText(lab, "p",
+      "Modèle lissé : domicile " + research.probabilities.homeWin + "% • nul " +
+      research.probabilities.draw + "% • extérieur " + research.probabilities.awayWin + "%",
+      "notice");
+    addText(lab, "p",
+      "Buts attendus ajustés : " + research.rates.shrunk.home + " - " +
+      research.rates.shrunk.away + " (estimation initiale : " +
+      research.rates.original.home + " - " + research.rates.original.away + ")",
+      "notice");
+    addText(lab, "p",
+      "Stabilité du résultat dominant : " +
+      research.sensitivity.dominantOutcomeStabilityPercent + "% • Fragilité : " +
+      research.sensitivity.fragilityPercent + "% • Scénarios : " +
+      research.sensitivity.scenarios,
+      "notice");
+    addText(lab, "p",
+      "Fourchette de sensibilité 1X2 : domicile " +
+      research.sensitivity.homeWin.min + "–" + research.sensitivity.homeWin.max +
+      "% • nul " + research.sensitivity.draw.min + "–" +
+      research.sensitivity.draw.max + "% • extérieur " +
+      research.sensitivity.awayWin.min + "–" + research.sensitivity.awayWin.max + "%",
+      "notice");
+    if (Array.isArray(research.scoreScenarios)) {
+      addText(lab, "p", "Scores les plus probables du modèle lissé : " +
+        research.scoreScenarios.map(x => x.score + " (" + x.probability + "%)").join(" • "),
+        "notice");
+    }
+    if (Array.isArray(research.warnings)) {
+      research.warnings.forEach(warning => addText(lab, "p", "⚠ " + warning, "small"));
+    }
+    addText(lab, "p",
+      "Ce laboratoire mesure la sensibilité aux hypothèses ; il ne prédit pas la fiabilité réelle et n'a pas été calibré sur les résultats passés.",
+      "notice");
+    container.appendChild(lab);
+  }
 }
 
 // ======================================
