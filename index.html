@@ -2105,6 +2105,22 @@ function renderDecisionCard(row,container,compact=false) {
   if([probs.homeWin,probs.draw,probs.awayWin].every(v=>Number.isFinite(Number(v))))addText(card,"p","1X2 indicatif : domicile "+probs.homeWin+"% • nul "+probs.draw+"% • extérieur "+probs.awayWin+"%","small");
   const candidates=Array.isArray(analysis.marketCandidates)?analysis.marketCandidates:[];
   if(candidates.length){const details=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Comparer les marchés calculables ("+candidates.length+")";details.appendChild(summary);candidates.filter(x=>x.primaryEligible!==false).slice(0,12).forEach(item=>addText(details,"p",(item.label||item.market+" — "+item.selection)+" • "+item.probability+"%","small"));card.appendChild(details);}
+  const providerFusion=analysis.providerHubEvidence||{};
+  if(!compact){
+    const providerDetails=document.createElement("details"),providerSummary=document.createElement("summary");
+    providerSummary.textContent="Fusion automatique des fournisseurs ("+(providerFusion.providerCount||0)+" source(s) rapprochée(s))";
+    providerDetails.appendChild(providerSummary);
+    const collectionSummary=providerFusion.collectionSummary||{};
+    addText(providerDetails,"p","État : "+(providerFusion.status||"non renseigné")+" • Collecteurs disponibles : "+(collectionSummary.availableCollectorCount??"—")+"/"+(collectionSummary.collectorCount??"—"),"small");
+    (providerFusion.providerStatuses||[]).forEach(source=>{
+      const state=source.configured===false?"Clé absente":source.status==="available"?"Données reçues":source.status==="stale"?"Données anciennes":source.status==="error"?"Erreur":source.status==="empty"?"Aucune donnée":source.status||"Inconnu";
+      addText(providerDetails,"p",source.provider+" • "+state,"small");
+    });
+    if((providerFusion.conflicts||[]).length)addText(providerDetails,"p","Contradictions à vérifier : "+providerFusion.conflicts.map(item=>item.type).join(", "),"error");
+    if(providerFusion.note)addText(providerDetails,"p",providerFusion.note,"small");
+    addText(providerDetails,"p","Les fournisseurs enrichissent le contrôle IA ; leurs données ne changent pas automatiquement les probabilités du modèle.","small");
+    card.appendChild(providerDetails);
+  }
   const rowActions=document.createElement("div");rowActions.className="analysis-action-row";
   const deep=document.createElement("button");deep.className="secondary";deep.textContent="Approfondir cette analyse";
   const output=document.createElement("div");output.className="analysis-deep-output";deep.addEventListener("click",()=>runDeepAnalysis(row,output));
@@ -2682,7 +2698,7 @@ async function testProviders(){
   try{
     for(const provider of legacy){const row=document.createElement("div");row.className="provider";addText(row,"strong",provider.name);const status=addText(row,"span","Vérification…","small");container.appendChild(row);try{const data=await api(provider.path);status.textContent=data.status==="connected"?"Connecté":"Non connecté";status.className=data.status==="connected"?"success":"error";const count=data.competitionsAvailable??data.leaguesAvailable??data.footballLeaguesAvailable;if(count!==undefined)addText(container,"p",count+" compétition(s)/ligue(s) disponibles","small");}catch(error){status.textContent="Erreur";status.className="error";addText(container,"p",error.message,"small error");}}
     addText(container,"h3","GROUPE 1 — COLLECTE DES MATCHS ET DES DONNÉES","green");
-    addText(container,"p","Ces fournisseurs servent à trouver les rencontres, calendriers et données sportives. Football-Data.org reste actuellement la source utilisée par le parcours principal ; les autres flux sont vérifiés dans le hub mais ne sont pas encore tous raccordés à l'analyse automatique.","notice");
+    addText(container,"p","Ces fournisseurs servent à trouver les rencontres, calendriers et données sportives. Lors d'une analyse automatique, le hub collecte aussi ces flux, rapproche les matchs et transmet les correspondances et contradictions à l'IA de contrôle. Les sources non correspondantes ne sont pas attribuées au match.","notice");
     const hub=await api("/api/providers/football/hub?date="+encodeURIComponent(localDateKey(new Date())));
     const providers=hub.providers||[];
     const collectors=["BSD","PitchAPI","Highlightly","GOAL API","Skorbot","SportScore"];
