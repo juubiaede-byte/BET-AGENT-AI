@@ -115,6 +115,19 @@ a{overflow-wrap:anywhere}
 </div>
 </section>
 
+<!-- CENTRE LIVE -->
+<section id="live">
+<h2>🔴 Centre LIVE</h2>
+<div class="card">
+<p class="label">MATCHS EN COURS</p>
+<p class="notice">Scores et statuts fournis par Football-Data.org. Actualisation automatique toutes les 2 minutes lorsque cet espace est ouvert.</p>
+<button id="live-refresh" onclick="loadLive()">Actualiser le direct</button>
+<p id="live-updated" class="small">En attente de mise à jour.</p>
+</div>
+<div id="live-list"><div class="loading">Chargement des matchs en direct...</div></div>
+<div class="card"><p class="notice">Les votes affichés sont ceux des sondages communautaires importés et associés au match. Les pronostics affichés proviennent des analyses enregistrées avant le coup d'envoi : ils ne sont pas recalculés en direct. Si aucune donnée n'a été importée, l'application l'indique au lieu d'inventer un vote ou une probabilité.</p></div>
+</section>
+
 <!-- MATCHS -->
 <section id="matches">
 <h2>⚽ Matchs de football</h2>
@@ -354,6 +367,7 @@ a{overflow-wrap:anywhere}
 <nav>
 <button onclick="show('home')">⌂ Accueil</button>
 <button onclick="show('matches')">⚽ Matchs</button>
+<button onclick="show('live')">🔴 LIVE</button>
 <button onclick="show('analysis')">✦ Analyse</button>
 <button onclick="show('predictions')">📊 Pronostics</button>
 <button onclick="show('intelligence')">🌐 Intelligence</button>
@@ -448,6 +462,7 @@ function show(id) {
   window.scrollTo(0, 0);
 
   if (id === "matches" && fixtures.length === 0) loadMatches();
+  if (id === "live") loadLive();
 
   if (id === "settings") {
     loadUsage();
@@ -514,6 +529,96 @@ function setMessage(id, message, type = "notice") {
   const element = document.getElementById(id);
   element.textContent = message;
   element.className = "notice " + type;
+}
+
+// ======================================
+// CENTRE LIVE
+// ======================================
+
+async function loadLive() {
+  const container = document.getElementById("live-list");
+  const button = document.getElementById("live-refresh");
+  if (!container) return;
+  if (button) button.disabled = true;
+  container.replaceChildren();
+  addText(container, "div", "Récupération des matchs en cours...", "loading");
+  try {
+    const data = await api("/api/live");
+    const matches = Array.isArray(data.matches) ? data.matches : [];
+    container.replaceChildren();
+    document.getElementById("live-updated").textContent =
+      "Dernière actualisation : " + formatDate(data.updatedAt);
+    if (!matches.length) {
+      addText(container, "div", "Aucun match en direct détecté pour le moment.", "card notice");
+      return;
+    }
+    const statusNames = {
+      IN_PLAY: "En cours", LIVE: "En direct", PAUSED: "Mi-temps / pause",
+      EXTRA_TIME: "Prolongations", PENALTY_SHOOTOUT: "Tirs au but"
+    };
+    matches.forEach(match => {
+      const card = document.createElement("div");
+      card.className = "match";
+      addText(card, "div", "🔴 " + (match.competition || "Compétition") +
+        " • " + (statusNames[match.status] || match.status), "match-league");
+      const teams = document.createElement("div");
+      teams.className = "match-teams";
+      addText(teams, "span", match.home || "Domicile");
+      const hasScore = match.score && match.score.home !== null && match.score.away !== null;
+      addText(teams, "span", hasScore ? match.score.home + " - " + match.score.away : "Score indisponible", "score");
+      addText(teams, "span", match.away || "Extérieur");
+      card.appendChild(teams);
+
+      addText(card, "p", "Pronostics probables enregistrés avant le match", "section-title");
+      if (Array.isArray(match.predictions) && match.predictions.length) {
+        match.predictions.forEach(p => {
+          const marketNames = {
+            "1X2": "Résultat 1X2", "DOUBLE_CHANCE": "Double chance",
+            "TOTAL_GOALS": "Total de buts", "BTTS": "Les deux équipes marquent",
+            "EXACT_SCORE": "Score exact"
+          };
+          addText(card, "p",
+            (marketNames[p.market] || p.market) + " : " + p.selection +
+            " • " + (p.probability == null ? "probabilité indisponible" : p.probability + "%"),
+            "notice");
+        });
+      } else {
+        addText(card, "p", match.predictionLabel || "Aucun pronostic enregistré.", "notice");
+      }
+
+      addText(card, "p", "Votes communautaires", "section-title");
+      if (Array.isArray(match.polls) && match.polls.length) {
+        match.polls.forEach(poll => {
+          addText(card, "p", (poll.question || poll.event_name) +
+            " • " + (poll.total_votes || 0) + " votes • observé le " +
+            formatDate(poll.observed_at), "notice");
+          (poll.community_poll_options || []).forEach(option => {
+            addText(card, "p", option.label + " : " +
+              (option.percentage == null ? "pourcentage indisponible" : option.percentage + "%") +
+              " (" + (option.votes || 0) + " votes)", "small");
+          });
+          if (poll.source_url) {
+            const link = document.createElement("a");
+            link.href = poll.source_url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = "Voir le sondage source";
+            card.appendChild(link);
+          }
+        });
+      } else {
+        addText(card, "p", "Aucun vote communautaire importé et vérifié pour ce match.", "notice");
+      }
+      addText(card, "p", "Les probabilités ne sont pas recalculées avec les événements du direct.", "small");
+      container.appendChild(card);
+    });
+    if (data.note) addText(container, "p", data.note, "notice");
+  } catch (error) {
+    container.replaceChildren();
+    addText(container, "div", "Impossible de charger le direct : " + error.message, "card error");
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 // ======================================
@@ -1776,6 +1881,11 @@ async function loadReports() {
 document.addEventListener("DOMContentLoaded", () => {
   loadUsage();
   loadMatches();
+  loadLive();
+  window.setInterval(() => {
+    const liveSection = document.getElementById("live");
+    if (liveSection && liveSection.classList.contains("active")) loadLive();
+  }, 120000);
   loadCatalog();
 });
 </script>
