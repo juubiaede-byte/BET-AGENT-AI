@@ -65,6 +65,8 @@ a{overflow-wrap:anywhere}
 @media(max-width:420px){.two-columns{grid-template-columns:1fr}}
 
 .advanced-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.advanced-field{display:block;background:#07110f;padding:10px;border-radius:9px;border:1px solid #20362e}.advanced-field span{display:block;font-size:11px;color:#91a69d}.advanced-field input{margin-bottom:0}.advanced-row{display:flex;justify-content:space-between;gap:12px;align-items:center}.advanced-grow{min-width:0}.advanced-value{color:#35e39a;white-space:nowrap;font-size:18px}.advanced-row p{margin:6px 0}@media(max-width:520px){.advanced-grid{grid-template-columns:1fr}}
+.basin-map{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:2px;width:100%;max-width:520px;margin:14px auto}.basin-cell{display:block;min-width:0;aspect-ratio:1;border-radius:2px;background:#294238}.basin-home{background:#24865e}.basin-draw{background:#b18d3e}.basin-away{background:#456d9c}.basin-center{outline:2px solid #fff;outline-offset:1px;z-index:1}.basin-legend-swatch.basin-center{background:#fff}.basin-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:10px 0}.basin-legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#c0d4ca}.basin-legend-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}.basin-axis{font-size:11px;color:#91a69d;text-align:center;line-height:1.5}
+
 
 </style>
 </head>
@@ -371,6 +373,8 @@ a{overflow-wrap:anywhere}
 <section id="advanced-lab">
 <h2>🧠 Laboratoire d'intelligence avancée</h2>
 <div class="card"><p class="notice">100 indicateurs locaux répartis en 10 familles : marché, buts, forme, équilibre, scores, risques, contexte, tendances, sélections et qualité des données. Aucun appel API : les valeurs sont saisies manuellement et restent sur cet appareil.</p><p id="advanced-summary" class="green">Préparation des indicateurs…</p><div class="controls"><button id="advanced-run">Actualiser les 100 indicateurs</button><button id="advanced-save" class="secondary">Enregistrer localement</button><button id="advanced-export" class="secondary">Exporter JSON</button><button id="advanced-history-load" class="secondary">Historique local</button></div><p id="advanced-history" class="small">Aucune analyse locale chargée.</p></div>
+<div class="card"><p class="notice">ATLAS ajoute un moteur de cartographie des bascules du résultat, automatiquement calculé après une analyse de match, sans nouvelle API.</p></div>
+<div class="card"><h3>ATLAS — Cartographie des bascules</h3><p class="notice">Le dernier diagnostic de match apparaît ici automatiquement. La carte explore 961 combinaisons de variation des taux de buts attendus et identifie les zones où le résultat dominant change. Elle ne représente pas une probabilité de gain.</p><div id="basin-atlas-output"><p class="notice">Aucune analyse disponible. Lance d’abord une analyse de match dans l’onglet Analyse.</p></div></div>
 <div class="card"><h3>Entrées manuelles</h3><p class="notice">Entre les cotes et statistiques connues. Les valeurs préremplies sont des exemples modifiables, pas des données réelles de match.</p><div id="advanced-inputs" class="advanced-grid"></div></div>
 <div class="card"><h3>Explorer les indicateurs</h3><input id="advanced-search" placeholder="Rechercher un indicateur…"><select id="advanced-category"></select><label class="notice"><input id="advanced-favorites" type="checkbox" style="width:auto"> Afficher uniquement mes favoris</label><p id="advanced-count" class="small">100 indicateurs</p><div id="advanced-results"></div></div>
 <div class="card"><p class="notice">Important : les indicateurs sont des calculs exploratoires simplifiés. Les repères ne sont pas des seuils scientifiquement validés, ne remplacent pas les données historiques et ne constituent pas des conseils de pari. Les absences et informations contextuelles ne sont pas vérifiées automatiquement.</p></div>
@@ -1152,6 +1156,149 @@ async function runAnalysis() {
   }
 }
 
+function outcomeName(value) {
+  return ({
+    home: "Victoire domicile",
+    draw: "Match nul",
+    away: "Victoire extérieur"
+  })[value] || "Issue inconnue";
+}
+
+function renderOutcomeBasinAtlas(atlas, container) {
+  if (!container) return;
+  container.replaceChildren();
+
+  if (!atlas) {
+    addText(container, "p", "Aucune cartographie ATLAS n'est disponible pour cette analyse.", "notice");
+    return;
+  }
+
+  if (atlas.status === "input_unavailable") {
+    addText(container, "p", atlas.reason || "Entrées insuffisantes pour ATLAS.", "notice");
+    return;
+  }
+
+  const center = atlas.center || {};
+  const probabilities = center.probabilities || {};
+  const basin = atlas.basin || {};
+  const boundary = atlas.boundary;
+  const card = document.createElement("div");
+  card.className = "card";
+
+  addText(card, "h3", atlas.engine || "ATLAS");
+  addText(card, "p", basin.verdict || "Diagnostic expérimental", "green");
+
+  if (Array.isArray(atlas.mapRows) && atlas.mapRows.length) {
+    const map = document.createElement("div");
+    map.className = "basin-map";
+    const columns = atlas.mapRows[0].length || 31;
+    map.style.gridTemplateColumns = "repeat(" + columns + ", minmax(0, 1fr))";
+    const outcomeClass = {
+      H: "basin-home",
+      N: "basin-draw",
+      A: "basin-away"
+    };
+    atlas.mapRows.forEach((line, rowIndex) => {
+      Array.from(line).forEach((symbol, columnIndex) => {
+        const cell = document.createElement("span");
+        const centerClass = symbol === "C"
+          ? (center.dominantOutcome === "home" ? "basin-home" :
+             center.dominantOutcome === "draw" ? "basin-draw" : "basin-away")
+          : (outcomeClass[symbol] || "");
+        cell.className = "basin-cell " + centerClass + (symbol === "C" ? " basin-center" : "");
+        cell.title = (atlas.mapLegend?.[symbol] || "Scénario") +
+          " • taux domicile " + (35 - rowIndex * 70 / Math.max(1, atlas.mapRows.length - 1)).toFixed(1) +
+          "% • taux extérieur " + (columnIndex * 70 / Math.max(1, columns - 1) - 35).toFixed(1) + "%";
+        map.appendChild(cell);
+      });
+    });
+    card.appendChild(map);
+    addText(card, "p", "Lecture de la carte : chaque case représente un scénario. Axe horizontal = variation du taux de buts extérieur (−35% à +35%). Axe vertical = variation du taux domicile (+35% en haut, −35% en bas). Le contour blanc indique les taux initiaux.", "basin-axis");
+
+    const legend = document.createElement("div");
+    legend.className = "basin-legend";
+    [
+      ["basin-home", "Victoire domicile"],
+      ["basin-draw", "Match nul"],
+      ["basin-away", "Victoire extérieur"],
+      ["basin-center", "Centre initial"]
+    ].forEach(([className, label]) => {
+      const item = document.createElement("span");
+      item.className = "basin-legend-item";
+      const swatch = document.createElement("i");
+      swatch.className = "basin-legend-swatch " + className;
+      item.appendChild(swatch);
+      addText(item, "span", label);
+      legend.appendChild(item);
+    });
+    card.appendChild(legend);
+  }
+
+  addText(card, "p",
+    "Résultat dominant au centre : " + outcomeName(center.dominantOutcome) +
+    " • " + (probabilities[center.dominantOutcome] ?? "—") + "%",
+    "notice");
+
+  const grid = document.createElement("div");
+  grid.className = "result-grid";
+  [
+    ["Bassin domicile", basin.homeSharePercent],
+    ["Bassin nul", basin.drawSharePercent],
+    ["Bassin extérieur", basin.awaySharePercent],
+    ["Part du résultat central", basin.centerOutcomeSharePercent]
+  ].forEach(([label, value]) => {
+    const item = document.createElement("div");
+    item.className = "result-item";
+    addText(item, "span", label, "small");
+    addText(item, "strong", value == null ? "—" : value + "%");
+    grid.appendChild(item);
+  });
+  card.appendChild(grid);
+
+  if (boundary) {
+    addText(card, "p",
+      "Première frontière détectée : variation combinée minimale de " +
+      boundary.minimumCombinedShockPercent + "% • taux domicile " +
+      (boundary.homeRateShiftPercent > 0 ? "+" : "") + boundary.homeRateShiftPercent +
+      "% • taux extérieur " + (boundary.awayRateShiftPercent > 0 ? "+" : "") +
+      boundary.awayRateShiftPercent + "% • bascule vers : " +
+      outcomeName(boundary.outcomeAfterShift) + ".",
+      "notice");
+  } else {
+    addText(card, "p", "Aucune frontière de bascule détectée dans la plage de stress test.", "notice");
+  }
+
+  const axes = atlas.oneAxisTransitions || {};
+  const axisText = [];
+  if (axes.homeRate) axisText.push("Domicile : " + (axes.homeRate.shiftPercent > 0 ? "+" : "") +
+    axes.homeRate.shiftPercent + "% → " + outcomeName(axes.homeRate.outcomeAfterShift));
+  if (axes.awayRate) axisText.push("Extérieur : " + (axes.awayRate.shiftPercent > 0 ? "+" : "") +
+    axes.awayRate.shiftPercent + "% → " + outcomeName(axes.awayRate.outcomeAfterShift));
+  addText(card, "p",
+    axisText.length ? "Bascule sur un seul axe : " + axisText.join(" • ") :
+      "Aucune bascule isolée sur un seul axe dans la plage testée.",
+    "notice");
+
+  const sensitivity = atlas.localSensitivity || {};
+  const coupling = atlas.nonlinearCoupling || {};
+  addText(card, "p",
+    "Déplacement maximal des probabilités sous un choc isolé de 5% : " +
+    (sensitivity.maximumProbabilityMovementForFivePercentSingleRateShockPp ?? "—") +
+    " points • densité des frontières de la grille : " +
+    (sensitivity.transitionEdgeDensityPercent ?? "—") +
+    "% • couplage non linéaire : " + (coupling.nonAdditivityPp ?? "—") + " points.",
+    "notice");
+
+  if (Array.isArray(atlas.warnings)) {
+    atlas.warnings.forEach(warning => addText(card, "p", "⚠ " + warning, "small"));
+  }
+
+  addText(card, "p",
+    "ATLAS est un outil de diagnostic expérimental. Les pourcentages de bassin sont des parts de cellules de grille, pas des chances que le match prenne cette issue. Aucun calibrage historique n'est encore appliqué.",
+    "notice");
+  container.appendChild(card);
+}
+
 function displayAnalysis(data, container) {
   container.replaceChildren();
 
@@ -1287,6 +1434,26 @@ function displayAnalysis(data, container) {
       "Ce laboratoire mesure la sensibilité aux hypothèses ; il ne prédit pas la fiabilité réelle et n'a pas été calibré sur les résultats passés.",
       "notice");
     container.appendChild(lab);
+  }
+
+  const atlas = analysis.outcomeBasinAtlas;
+  renderOutcomeBasinAtlas(atlas, document.getElementById("basin-atlas-output"));
+  if (atlas) {
+    const atlasSummary = document.createElement("div");
+    atlasSummary.className = "card";
+    addText(atlasSummary, "h3", "ATLAS — Cartographie des bascules");
+    addText(atlasSummary, "p", atlas.basin?.verdict || "Diagnostic expérimental", "green");
+    addText(atlasSummary, "p",
+      "Bassin de l’issue dominante : " +
+      (atlas.basin?.centerOutcomeSharePercent ?? "—") + "% • Frontière la plus proche : " +
+      (atlas.boundary ? atlas.boundary.minimumCombinedShockPercent + "% de variation combinée" : "non atteinte dans la zone testée"),
+      "notice");
+    const explore = document.createElement("button");
+    explore.className = "secondary";
+    explore.textContent = "Ouvrir le diagnostic complet dans Laboratoire+";
+    explore.addEventListener("click", () => show("advanced-lab"));
+    atlasSummary.appendChild(explore);
+    container.appendChild(atlasSummary);
   }
 }
 
