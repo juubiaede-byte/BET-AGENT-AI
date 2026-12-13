@@ -90,11 +90,32 @@ function boundedPreview(value, maxChars = 60000, depth = 0) {
   return String(value).slice(0, maxChars);
 }
 
+function providerFreshness(data) {
+  if (!data || typeof data !== "object") return { status: "unknown", checkedAt: new Date().toISOString() };
+  const timestamps = [
+    data.generated_at,
+    data.updated_at,
+    data.last_updated,
+    data.meta && data.meta.generated_at,
+    ...(Array.isArray(data.matches) ? data.matches.slice(0, 200).map(match => match && (match.updated_at || match.last_updated)) : [])
+  ].filter(Boolean).map(value => new Date(value).getTime()).filter(Number.isFinite);
+  if (!timestamps.length) return { status: "unknown", checkedAt: new Date().toISOString() };
+  const newest = Math.max(...timestamps);
+  const ageMs = Math.max(0, Date.now() - newest);
+  return {
+    status: ageMs > 48 * 60 * 60 * 1000 ? "stale" : "fresh",
+    newestAt: new Date(newest).toISOString(),
+    ageMs,
+    checkedAt: new Date().toISOString()
+  };
+}
+
 function resultShape(provider, configured, data, error, cached) {
   return {
     provider,
     configured,
-    status: error ? "error" : data == null ? "empty" : "available",
+    status: error ? "error" : data == null ? "empty" : providerFreshness(data).status === "stale" ? "stale" : "available",
+    freshness: data == null ? { status: "unknown", checkedAt: new Date().toISOString() } : providerFreshness(data),
     cached: Boolean(cached),
     collectedAt: new Date().toISOString(),
     data: data == null ? null : data,
