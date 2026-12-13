@@ -1553,6 +1553,7 @@ if (h > a) homeWin += p;
 const expectedGoals = { home: expectedHome, away: expectedAway };
 const decisionModel = buildDecisionModel({
   expectedGoals,
+  bookmakerOdds: Array.isArray(context.bookmakerOdds) ? context.bookmakerOdds : null,
   dataQuality: {
     homeMatches: homeHomeForm.length,
     awayMatches: awayAwayForm.length,
@@ -1608,7 +1609,7 @@ decision: decisionModel.decision,
 
 marketProbabilities: decisionModel.probabilities,
 
-marketCandidates: decisionModel.candidates,
+marketCandidates: decisionModel.oddsCoverage ? decisionModel.candidates : decisionModel.candidates,
 
 unavailableMarkets: decisionModel.unavailableMarkets,
 
