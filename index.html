@@ -2248,11 +2248,11 @@ function renderDecisionCard(row,container,compact=false) {
   const card=document.createElement("div");card.className=compact?"prediction":"card";
   addText(card,"h3",(row.home_team||"Domicile")+" — "+(row.away_team||"Extérieur"));
   addText(card,"p","Coup d'envoi : "+formatDate(row.match_start),"small");
-  if(decision.status==="recommended"&&decision.recommendation){const pick=decision.recommendation;addText(card,"p","Sélection principale : "+(pick.label||(pick.market+" — "+pick.selection)),"success");addText(card,"p","Probabilité estimée : "+pick.probability+"% • Confiance : "+(decision.confidence||"non évaluée"),"notice");}
+  if(decision.status==="recommended"&&decision.recommendation){const pick=decision.recommendation;addText(card,"p","Sélection principale : "+(pick.label||(pick.market+" — "+pick.selection)),"success");addText(card,"p","Probabilité estimée : "+pick.probability+"% • cote "+pick.odds+" • "+(pick.bookmaker||"Bookmaker inconnu")+" • Confiance : "+(decision.confidence||"non évaluée"),"notice");}
   else addText(card,"p","Aucun pronostic validé : les seuils de preuve ou la taille minimale de l'échantillon ne sont pas atteints.","notice");
   if([probs.homeWin,probs.draw,probs.awayWin].every(v=>Number.isFinite(Number(v))))addText(card,"p","1X2 indicatif : domicile "+probs.homeWin+"% • nul "+probs.draw+"% • extérieur "+probs.awayWin+"%","small");
   const candidates=Array.isArray(analysis.marketCandidates)?analysis.marketCandidates:[];
-  if(candidates.length){const details=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Comparer les marchés calculables ("+candidates.length+")";details.appendChild(summary);candidates.filter(x=>x.primaryEligible!==false).slice(0,12).forEach(item=>addText(details,"p",(item.label||item.market+" — "+item.selection)+" • "+item.probability+"%","small"));card.appendChild(details);}
+  if(candidates.length){const details=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Comparer les marchés calculables ("+candidates.length+")";details.appendChild(summary);candidates.filter(x=>Number(x.odds)>=1.2).forEach(item=>addText(details,"p",(item.label||item.market+" — "+item.selection)+" • "+item.probability+"% • cote "+item.odds+" • "+(item.bookmaker||"Bookmaker inconnu"),"small"));card.appendChild(details);}
   const providerFusion=analysis.providerHubEvidence||{};
   if(!compact){
     const providerDetails=document.createElement("details"),providerSummary=document.createElement("summary");
@@ -2399,7 +2399,7 @@ async function loadPrimaryDecisions() {
       if (decision.status === "recommended" && decision.recommendation) {
         const pick = decision.recommendation;
         addText(card, "p", "Sélection principale : " + (pick.label || (pick.market + " — " + pick.selection)), "success");
-        addText(card, "p", "Probabilité estimée : " + pick.probability + "% • Confiance : " + (decision.confidence || "non évaluée"), "notice");
+        addText(card, "p", "Probabilité estimée : " + pick.probability + "% • cote " + pick.odds + " • " + (pick.bookmaker || "Bookmaker inconnu") + " • Confiance : " + (decision.confidence || "non évaluée"), "notice");
       } else {
         addText(
           card,
@@ -2428,10 +2428,10 @@ async function loadPrimaryDecisions() {
         const summary = document.createElement("summary");
         summary.textContent = "Comparer les marchés calculables (" + candidates.length + ")";
         comparison.appendChild(summary);
-        const eligibleForDisplay = candidates.filter(item => item.primaryEligible !== false);
-        eligibleForDisplay.slice(0, 12).forEach(item => {
+        const eligibleForDisplay = candidates.filter(item => Number(item.odds) >= 1.2);
+        eligibleForDisplay.forEach(item => {
           addText(comparison, "p", (item.label || (item.market + " — " + item.selection)) +
-            " • " + item.probability + "%", "small");
+            " • probabilité indépendante " + item.probability + "% • cote " + item.odds + " • " + (item.bookmaker || "Bookmaker inconnu") + (item.edgePercentagePoints == null ? "" : " • écart " + item.edgePercentagePoints + " pts"), "small");
         });
         addText(comparison, "p", "Les marchés à 0,5 but sont exclus de la sélection principale. Les cotes bookmaker ne sont pas rapprochées : la value bet n'est pas évaluée.", "small");
         if (Array.isArray(analysis.unavailableMarkets) && analysis.unavailableMarkets.length) {
