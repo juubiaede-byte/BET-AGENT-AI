@@ -231,7 +231,7 @@ Date.now() - 24 * 60 * 60 * 1000
 ).toISOString();
 
 const rows = await dbRequest(
-api_requests?select=requested_at&requested_at=gt.${encodeURIComponent(dayAgo)}
+`api_requests?select=requested_at&requested_at=gt.${encodeURIComponent(dayAgo)}`
 );
 
 const hourly = rows.filter(
