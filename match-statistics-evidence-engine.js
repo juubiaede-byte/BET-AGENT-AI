@@ -143,7 +143,8 @@ function getTeamRows(rows, teamName, side, cutoffDate, statColumns) {
     if (!row.date || row.date >= cutoffDate) return false;
     const column = side === "home" ? "home" : "away";
     if (!teamMatches(teamName, row[column])) return false;
-    return statColumns.some(columnName => numberOrNull(row[columnName]) !== null);
+    const statColumn = side === "home" ? statColumns[0] : statColumns[1];
+    return numberOrNull(row[statColumn]) !== null;
   });
   return selected.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
@@ -155,7 +156,7 @@ function summarizeSide(rows, teamName, side, cutoffDate, columns) {
     const isHome = teamMatches(teamName, row.home);
     const isAway = teamMatches(teamName, row.away);
     if (!isHome && !isAway) return false;
-    return columns.some(column => numberOrNull(row[isHome ? column[0] : column[1]]) !== null);
+    return numberOrNull(row[isHome ? columns[0] : columns[1]]) !== null;
   }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const useVenue = venueRows.length >= 5;
   const chosen = (useVenue ? venueRows : allRows).slice(0, 10);
