@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const registerIntelligence = require("./intelligence");
 const registerIntelligenceAgent = require("./intelligence-agent");
+const buildForecastResearch = require("./forecast-research-engine");
 
 const app = express();
 app.use(cors());
@@ -1345,7 +1346,9 @@ calculation: {
     "Moyenne entre buts marqués à l'extérieur par l'équipe visiteuse et buts encaissés à domicile par l'équipe qui reçoit."  
 },  
 
-warning:  
+forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
+
+warning:
   "Estimation statistique basée sur les résultats fournis. Elle ne garantit pas le résultat."
 
 };
