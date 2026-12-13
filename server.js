@@ -1970,8 +1970,9 @@ await scheduledCleanup();
 const {  
   home,  
   away,  
-  fixtureId,  
-  matchStart  
+  fixtureId,
+  matchStart,
+  competition
 } = req.body || {};  
 
 if (!home || !away || !fixtureId || !matchStart) {  
@@ -2012,7 +2013,28 @@ if (homeName.toLowerCase() === awayName.toLowerCase()) {
   throw httpError("Les équipes doivent être différentes.", 400);  
 }  
 
-const analysis = analyzeMatch(home, away);  
+const rundownOdds = await getTheRundownOdds({
+  competition: competition && (competition.name || competition),
+  home: homeName,
+  away: awayName,
+  kickoff: kickoff.toISOString(),
+  cacheStore: { getCache, setCache, reserveRequest }
+});
+const analysis = analyzeMatch(home, away, {
+  bookmakerOdds: rundownOdds.odds,
+  requireBookmakerOdds: true
+});
+analysis.bookmakerOdds = {
+  status: rundownOdds.status,
+  source: "TheRundown",
+  sportId: rundownOdds.sportId || null,
+  eventId: rundownOdds.eventId || null,
+  collectedAt: rundownOdds.collectedAt || null,
+  cached: Boolean(rundownOdds.cached),
+  quoteCount: safeArray(rundownOdds.odds).length,
+  reason: rundownOdds.reason || null,
+  limitations: safeArray(rundownOdds.limitations)
+};
 const created = new Date();  
 
 const analysisExpires = PERMANENT_RETENTION_TIMESTAMP;
