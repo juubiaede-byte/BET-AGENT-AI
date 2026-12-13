@@ -68,7 +68,7 @@ a{overflow-wrap:anywhere}
 .basin-map{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:2px;width:100%;max-width:520px;margin:14px auto}.basin-cell{display:block;min-width:0;aspect-ratio:1;border-radius:2px;background:#294238}.basin-home{background:#24865e}.basin-draw{background:#b18d3e}.basin-away{background:#456d9c}.basin-center{outline:2px solid #fff;outline-offset:1px;z-index:1}.basin-legend-swatch.basin-center{background:#fff}.basin-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:10px 0}.basin-legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#c0d4ca}.basin-legend-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}.basin-axis{font-size:11px;color:#91a69d;text-align:center;line-height:1.5}
 
 
-.legacy-manual-analysis{display:none!important}.analysis-action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.analysis-deep-output{margin-top:12px}.analysis-provider-row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.legacy-manual-analysis{display:none!important}.legacy-manual-analysis.is-visible{display:block!important}.analysis-action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.analysis-deep-output{margin-top:12px}.analysis-provider-row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 /* BET AGENT AI — interface moderne responsive */
 :root{
   color-scheme:dark;
@@ -374,6 +374,15 @@ body.locked header,body.locked main,body.locked nav{
 <button id="analyze-all-button" onclick="analyzeAllMatches()">Lancer l'analyse de tous les matchs</button>
 <div id="analyze-all-status" class="notice" aria-live="polite">Aucune analyse groupée lancée.</div>
 <button id="refresh-button" onclick="loadMatches()">Actualiser les matchs</button>
+</div>
+<div class="card" id="manual-date-collection">
+<h3>Collecte manuelle par date</h3>
+<p class="notice">Si un match manque dans la liste principale, choisis sa date pour interroger le hub des fournisseurs (BSD, PitchAPI, Highlightly, GOAL API, Skorbot, SportScore et Bet Better). La collecte réutilise le cache valide pour éviter de consommer inutilement les quotas.</p>
+<label for="manual-collection-date" class="small">Date des rencontres</label>
+<input id="manual-collection-date" type="date">
+<button id="manual-collection-button" class="secondary" onclick="collectMatchesByDate()">Lancer la collecte de cette date</button>
+<div id="manual-collection-status" class="notice" aria-live="polite">Aucune collecte manuelle lancée.</div>
+<div id="manual-collection-results"></div>
 </div>
 <div id="matches-list"><div class="loading">Chargement des matchs...</div></div>
 </section>
@@ -964,7 +973,126 @@ async function analyzeAllMatches(){
  finally{button.disabled=false;}
 }
 
+function prepareProviderMatchAnalysis(match) {
+  if (!match || !match.home || !match.away || !match.kickoff) return;
+  const kickoff = new Date(match.kickoff);
+  if (!Number.isFinite(kickoff.getTime()) || kickoff.getTime() < Date.now() ||
+      kickoff.getTime() > Date.now() + 48 * 60 * 60 * 1000) {
+    alert("L'analyse enregistrée est limitée aux matchs des prochaines 48 heures.");
+    return;
+  }
+  const stableKey = String(match.matchKey || [
+    match.homeKey || match.home, match.awayKey || match.away, kickoff.toISOString()
+  ].join("|")).slice(0, 220);
+  selectedFixture = {
+    id: "manual-hub:" + stableKey,
+    utcDate: kickoff.toISOString(),
+    homeTeam: { name: match.home },
+    awayTeam: { name: match.away },
+    competition: { name: match.competition || "Compétition issue de la collecte manuelle" }
+  };
+  document.getElementById("manual-home-name").value = match.home;
+  document.getElementById("manual-away-name").value = match.away;
+  document.getElementById("analysis-mode").value = "fixture";
+  const legacy = document.querySelector(".legacy-manual-analysis");
+  if (legacy) {
+    legacy.hidden = false;
+    legacy.classList.add("is-visible");
+  }
+  changeAnalysisMode();
+  document.getElementById("selected-match").textContent =
+    match.home + " — " + match.away + " • " + formatDate(kickoff) +
+    " • Sources : " + (Array.isArray(match.providers) ? match.providers.join(", ") : "collecte manuelle");
+  setMessage("analysis-message",
+    "Match importé. Pour éviter d'inventer des statistiques, renseigne 3 à 10 résultats récents pour chaque équipe, puis lance l'analyse. Elle sera enregistrée avec ses pronostics.",
+    "notice");
+  show("analysis");
+  const note = document.getElementById("analysis-message");
+  if (note) note.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function collectMatchesByDate() {
+  const dateInput = document.getElementById("manual-collection-date");
+  const button = document.getElementById("manual-collection-button");
+  const status = document.getElementById("manual-collection-status");
+  const results = document.getElementById("manual-collection-results");
+  const date = String(dateInput?.value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    status.textContent = "Choisis une date valide.";
+    status.className = "notice error";
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Collecte des fournisseurs en cours pour le " + date + "…";
+  status.className = "notice";
+  results.replaceChildren();
+  try {
+    const data = await api("/api/providers/football/matches?date=" + encodeURIComponent(date));
+    const matches = Array.isArray(data.matches) ? data.matches : [];
+    status.textContent = (data.cached ? "Résultats du cache" : "Nouvelle collecte") +
+      " • " + matches.length + " rencontre(s) trouvée(s) • " +
+      Number(data.matchedAcrossProviders || 0) + " confirmée(s) par plusieurs fournisseurs.";
+    const providerBox = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "État des fournisseurs";
+    providerBox.appendChild(summary);
+    (data.providerStatus || []).forEach(provider => {
+      const line = document.createElement("p");
+      line.className = "small";
+      line.textContent = provider.provider + " : " + provider.status +
+        (provider.error ? " — " + provider.error : "");
+      providerBox.appendChild(line);
+    });
+    results.appendChild(providerBox);
+    if (!matches.length) {
+      addText(results, "p", "Aucun match normalisé trouvé pour cette date. Consulte l'état des fournisseurs ci-dessus : certains flux peuvent être indisponibles ou ne pas fournir de calendrier pour cette date.", "notice");
+      return;
+    }
+    matches.forEach(match => {
+      const card = document.createElement("div");
+      card.className = "match";
+      addText(card, "div", match.competition || "Compétition non précisée", "match-league");
+      const teams = document.createElement("div");
+      teams.className = "match-teams";
+      addText(teams, "span", match.home || "Domicile");
+      addText(teams, "span", "VS", "score");
+      addText(teams, "span", match.away || "Extérieur");
+      card.appendChild(teams);
+      addText(card, "p", (match.kickoff ? formatDate(match.kickoff) : "Horaire non confirmé") +
+        (match.status ? " • " + match.status : ""), "match-info");
+      addText(card, "p", "Sources : " + (Array.isArray(match.providers) ? match.providers.join(", ") : "non précisées") +
+        " • " + Number(match.providerCount || 0) + " fournisseur(s)", "small");
+      if (match.matchQuality === "strong_multi_provider_match") {
+        addText(card, "p", "Rencontre corroborée par plusieurs fournisseurs.", "success");
+      } else if (!match.kickoff) {
+        addText(card, "p", "Horaire non confirmé : vérification nécessaire avant toute analyse.", "notice");
+      }
+      const kickoffMs = match.kickoff ? new Date(match.kickoff).getTime() : NaN;
+      const nowMs = Date.now();
+      const canAnalyze = Number.isFinite(kickoffMs) && kickoffMs >= nowMs && kickoffMs <= nowMs + 48 * 60 * 60 * 1000;
+      const analyzeButton = document.createElement("button");
+      analyzeButton.className = "secondary";
+      analyzeButton.textContent = canAnalyze ? "Préparer l'analyse de ce match" : "Analyse indisponible (horaire hors 48 h ou absent)";
+      analyzeButton.disabled = !canAnalyze;
+      if (canAnalyze) analyzeButton.addEventListener("click", () => prepareProviderMatchAnalysis(match));
+      card.appendChild(analyzeButton);
+      results.appendChild(card);
+    });
+  } catch (error) {
+    status.textContent = "Échec de la collecte : " + error.message;
+    status.className = "notice error";
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadMatches() {
+  const manualDate = document.getElementById("manual-collection-date");
+  if (manualDate && !manualDate.value) {
+    const localToday = new Date();
+    manualDate.value = [localToday.getFullYear(), String(localToday.getMonth()+1).padStart(2,"0"), String(localToday.getDate()).padStart(2,"0")].join("-");
+  }
+
   const container = document.getElementById("matches-list");
   const button = document.getElementById("refresh-button");
 

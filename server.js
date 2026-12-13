@@ -167,17 +167,34 @@ const PORT = process.env.PORT || 3000;
 
 const MAX_HOUR = 60;
 const MAX_DAY = 180;
-const MAX_ANALYSIS_AGE = 24 * 60 * 60 * 1000;
-const CACHE_FIXTURES_MS = 5 * 60 * 1000;
+const API_REQUEST_RETENTION_MS = 24 * 60 * 60 * 1000;
+const PERMANENT_RETENTION_TIMESTAMP = "9999-12-31T23:59:59.999Z";
+const CACHE_FIXTURES_MS = 15 * 60 * 1000; // Repli court si le flux ne contient aucun coup d'envoi exploitable.
+const MATCH_CACHE_AFTER_KICKOFF_MS = 3 * 60 * 60 * 1000;
+function fixtureCalendarCacheDuration(data) {
+  const now = Date.now();
+  const end = now + 48 * 60 * 60 * 1000;
+  const upcomingStatuses = new Set(["SCHEDULED", "TIMED"]);
+  const matches = Array.isArray(data && data.matches) ? data.matches : [];
+  const kickoffs = matches
+    .filter(match => {
+      const kickoff = new Date(match && match.utcDate).getTime();
+      const status = String(match && match.status || "").toUpperCase();
+      return Number.isFinite(kickoff) && kickoff >= now && kickoff <= end && upcomingStatuses.has(status);
+    })
+    .map(match => new Date(match.utcDate).getTime());
+  if (!kickoffs.length) return CACHE_FIXTURES_MS;
+  return Math.max(CACHE_FIXTURES_MS, Math.max(...kickoffs) + MATCH_CACHE_AFTER_KICKOFF_MS - now);
+}
 const CACHE_CATALOG_MS = 12 * 60 * 60 * 1000;
 const RESEARCH_CACHE_MS = 6 * 60 * 60 * 1000;
 const MAX_RESEARCH_PER_DAY = 10;
 const MAX_SEARCHES_PER_MATCH = 6;
 const MAX_RESULTS_PER_SEARCH = 8;
 
-const PREDICTION_RETENTION_DAYS = 30;
-const PREDICTION_RETENTION_MS =
-PREDICTION_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+const DAILY_REPORT_RETENTION_DAYS = 30;
+const DAILY_REPORT_RETENTION_MS =
+  DAILY_REPORT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY;
@@ -288,45 +305,30 @@ return text ? JSON.parse(text) : null;
 // =====================================
 
 async function cleanupExpired() {
-const now = new Date().toISOString();
-const dayAgo = new Date(
-Date.now() - MAX_ANALYSIS_AGE
-).toISOString();
+  const now = new Date().toISOString();
+  const requestCutoff = new Date(
+    Date.now() - API_REQUEST_RETENTION_MS
+  ).toISOString();
+  const reportCutoff = new Date(
+    Date.now() - DAILY_REPORT_RETENTION_MS
+  ).toISOString().slice(0, 10);
 
-const predictionExpiry = new Date(
-Date.now() - PREDICTION_RETENTION_MS
-).toISOString();
-
-await Promise.all([
-dbRequest(
-`match_analyses?expires_at=lt.${encodeURIComponent(now)}`,
-{ method: "DELETE" }
-),
-
-dbRequest(  
-  `api_cache?expires_at=lt.${encodeURIComponent(now)}`,  
-  { method: "DELETE" }  
-),  
-
-dbRequest(  
-  `api_requests?requested_at=lt.${encodeURIComponent(dayAgo)}`,  
-  { method: "DELETE" }  
-),  
-
-dbRequest(  
-  `predictions?expires_at=lt.${encodeURIComponent(now)}`,  
-  { method: "DELETE" }  
-),  
-
-dbRequest(  
-  `daily_reports?report_date=lt.${encodeURIComponent(  
-    new Date(Date.now() - PREDICTION_RETENTION_MS)  
-      .toISOString().slice(0, 10)  
-  )}`,  
-  { method: "DELETE" }  
-)
-
-]);
+  // Les analyses et pronostics sont des archives permanentes :
+  // aucun nettoyage automatique ne les supprime, quelle que soit leur date.
+  await Promise.all([
+    dbRequest(
+      `api_cache?expires_at=lt.${encodeURIComponent(now)}`,
+      { method: "DELETE" }
+    ),
+    dbRequest(
+      `api_requests?requested_at=lt.${encodeURIComponent(requestCutoff)}`,
+      { method: "DELETE" }
+    ),
+    dbRequest(
+      `daily_reports?report_date=lt.${encodeURIComponent(reportCutoff)}`,
+      { method: "DELETE" }
+    )
+  ]);
 }
 
 let cleanupRunning = false;
@@ -454,75 +456,61 @@ expires_at: expires
 // APPELS API CENTRALISES
 // =====================================
 
-async function trackedFetch(
-url,
-provider,
-options = {},
-cacheDuration = CACHE_FIXTURES_MS
-) {
-const cached = await getCache(url);
-
-if (cached !== null) {
-return { data: cached, fromCache: true };
-}
-
-await reserveRequest(provider);
-
-const controller = new AbortController();
-const timeout = setTimeout(
-() => controller.abort(),
-15000
-);
-
-let response;
-
-try {
-response = await fetch(url, {
-...options,
-signal: controller.signal
-});
-} finally {
-clearTimeout(timeout);
-}
-
-if (!response.ok) {
-throw httpError(
-`Erreur ${provider}: HTTP ${response.status}`, 
-response.status
-);
-}
-
-const data = await response.json();
-
-await setCache(url, provider, data, cacheDuration);
-
-return { data, fromCache: false };
+const trackedFetchInFlight = new Map();
+async function trackedFetch(url, provider, options = {}, cacheDuration = CACHE_FIXTURES_MS) {
+  const cached = await getCache(url);
+  if (cached !== null) return { data: cached, fromCache: true };
+  if (trackedFetchInFlight.has(url)) {
+    const shared = await trackedFetchInFlight.get(url);
+    return { data: shared.data, fromCache: true, sharedRequest: true };
+  }
+  const request = (async () => {
+    await reserveRequest(provider);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    let response;
+    try { response = await fetch(url, { ...options, signal: controller.signal }); }
+    finally { clearTimeout(timeout); }
+    if (!response.ok) throw httpError(`Erreur ${provider}: HTTP ${response.status}`, response.status);
+    const data = await response.json();
+    const effectiveCacheDuration = typeof cacheDuration === "function"
+      ? cacheDuration(data)
+      : cacheDuration;
+    if (Number.isFinite(effectiveCacheDuration) && effectiveCacheDuration > 0) {
+      await setCache(url, provider, data, effectiveCacheDuration);
+    }
+    return { data, fromCache: false };
+  })();
+  trackedFetchInFlight.set(url, request);
+  try { return await request; }
+  finally { if (trackedFetchInFlight.get(url) === request) trackedFetchInFlight.delete(url); }
 }
 
 // Téléchargement texte contrôlé pour les CSV publics : cache, quota et timeout.
+const trackedTextFetchInFlight = new Map();
 async function trackedTextFetch(url, provider, cacheDuration = 12 * 60 * 60 * 1000) {
   const cached = await getCache(url);
-  if (cached && typeof cached.text === "string") {
-    return { data: cached.text, fromCache: true };
+  if (cached && typeof cached.text === "string") return { data: cached.text, fromCache: true };
+  if (trackedTextFetchInFlight.has(url)) {
+    const shared = await trackedTextFetchInFlight.get(url);
+    return { data: shared.data, fromCache: true, sharedRequest: true };
   }
-  await reserveRequest(provider);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
-  let response;
-  try {
-    response = await fetch(url, { signal: controller.signal });
-  } finally {
-    clearTimeout(timeout);
-  }
-  if (!response.ok) {
-    throw httpError(`Erreur ${provider}: HTTP ${response.status}`, response.status);
-  }
-  const data = await response.text();
-  if (!data || data.length > 8 * 1024 * 1024) {
-    throw httpError(`Fichier ${provider} vide ou trop volumineux.`, 502);
-  }
-  await setCache(url, provider, { text: data }, cacheDuration);
-  return { data, fromCache: false };
+  const request = (async () => {
+    await reserveRequest(provider);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    let response;
+    try { response = await fetch(url, { signal: controller.signal }); }
+    finally { clearTimeout(timeout); }
+    if (!response.ok) throw httpError(`Erreur ${provider}: HTTP ${response.status}`, response.status);
+    const data = await response.text();
+    if (!data || data.length > 8 * 1024 * 1024) throw httpError(`Fichier ${provider} vide ou trop volumineux.`, 502);
+    await setCache(url, provider, { text: data }, cacheDuration);
+    return { data, fromCache: false };
+  })();
+  trackedTextFetchInFlight.set(url, request);
+  try { return await request; }
+  finally { if (trackedTextFetchInFlight.get(url) === request) trackedTextFetchInFlight.delete(url); }
 }
 
 async function getMatchStatisticsEvidence(fixture) {
@@ -1037,15 +1025,15 @@ item.link &&
 );
 }
 
-async function googleNewsSearch(query) {
+async function googleNewsSearch(query, quotaState = null) {
 const cacheKey = `GOOGLE_NEWS_RSS:${query}`;
 const cached = await getCache(cacheKey);
 
-if (cached !== null) {
-return {
-...cached,
-fromCache: true
-};
+if (cached !== null) return { ...cached, fromCache: true };
+// Une recherche approfondie ne consomme qu'une unité si au moins une requête sort du cache.
+if (quotaState && !quotaState.counted) {
+  checkResearchLimit();
+  quotaState.counted = true;
 }
 
 const params = new URLSearchParams({
@@ -1186,11 +1174,12 @@ checkResearchLimit();
 const plan = buildResearchPlan(home, away);  
 const searches = [];  
 const searchErrors = [];  
+const researchQuotaState = { counted: false };  
 let articles = [];  
 
 for (const item of plan) {  
   try {  
-    const result = await googleNewsSearch(item.query);  
+    const result = await googleNewsSearch(item.query, researchQuotaState);  
 
     searches.push({  
       category: item.category,  
@@ -1231,7 +1220,7 @@ for (const item of followUps.slice(
   MAX_SEARCHES_PER_MATCH - searches.length  
 )) {  
   try {  
-    const result = await googleNewsSearch(item.query);  
+    const result = await googleNewsSearch(item.query, researchQuotaState);  
 
     searches.push({  
       category: item.category,  
@@ -1380,12 +1369,12 @@ try {
   let result;
   let queryMode = competitionCodes.length ? "all_accessible_competitions" : "provider_default";
   try {
-    result = await footballDataFetch("matches?" + params.toString());
+    result = await footballDataFetch("matches?" + params.toString(), fixtureCalendarCacheDuration);
   } catch (filteredError) {
     if (!competitionCodes.length) throw filteredError;
     catalogueWarning = (catalogueWarning ? catalogueWarning + " " : "") +
       "Recherche filtrée indisponible; nouvelle tentative sans filtre de compétitions.";
-    result = await footballDataFetch("matches?dateFrom=" + dateFrom + "&dateTo=" + dateTo);
+    result = await footballDataFetch("matches?dateFrom=" + dateFrom + "&dateTo=" + dateTo, fixtureCalendarCacheDuration);
     queryMode = "provider_default_fallback";
   }
 
@@ -1724,9 +1713,7 @@ rows.push({
     Math.min(100, p)  
   ),  
   status: p === null ? "unavailable" : "pending",  
-  expires_at: new Date(  
-    new Date(kickoff).getTime() + PREDICTION_RETENTION_MS  
-  ).toISOString()  
+  expires_at: PERMANENT_RETENTION_TIMESTAMP  
 });
 
 }
@@ -1909,7 +1896,7 @@ const row = {
   line: pick.line == null ? null : pick.line,
   probability: Math.max(0, Math.min(100, Number(pick.probability))),
   status: "pending",
-  expires_at: new Date(new Date(params.kickoff).getTime() + PREDICTION_RETENTION_MS).toISOString()
+  expires_at: PERMANENT_RETENTION_TIMESTAMP
 };
 
 await dbRequest("predictions?on_conflict=prediction_key", {
@@ -2025,15 +2012,14 @@ if (homeName.toLowerCase() === awayName.toLowerCase()) {
 const analysis = analyzeMatch(home, away);  
 const created = new Date();  
 
-const analysisExpires = new Date(  
-  created.getTime() + MAX_ANALYSIS_AGE  
-);  
+const analysisExpires = PERMANENT_RETENTION_TIMESTAMP;
 
-const fixtureKey = String(fixtureId).startsWith("football-data:")  
-  ? String(fixtureId)  
-  : `football-data:${String(fixtureId)}`;  
+const rawFixtureId = String(fixtureId);
+const fixtureKey = rawFixtureId.startsWith("football-data:") || rawFixtureId.startsWith("manual-hub:")
+  ? rawFixtureId
+  : `football-data:${rawFixtureId}`;  
 
-// Sauvegarde de l'analyse 24 heures  
+// Sauvegarde permanente de l'analyse  
 await dbRequest("match_analyses", {  
   method: "POST",  
   headers: {  
@@ -2046,7 +2032,7 @@ await dbRequest("match_analyses", {
     match_start: kickoff.toISOString(),  
     analysis,  
     created_at: created.toISOString(),  
-    expires_at: analysisExpires.toISOString()  
+    expires_at: analysisExpires  
   })  
 });  
 
@@ -2079,8 +2065,7 @@ res.json({
       item => item.status === "unavailable"  
     ).length  
   },  
-  expiresAt: analysisExpires.toISOString(),  
-  predictionRetentionDays: PREDICTION_RETENTION_DAYS  
+  retentionPolicy: "permanent"  
 });
 
 } catch (error) {
@@ -2268,7 +2253,7 @@ async function saveFixtureAnalysis(fixture,forms){
   const kickoff=new Date(fixture.utcDate),now=new Date();
   if(!Number.isFinite(kickoff.getTime())||kickoff<now||kickoff>new Date(now.getTime()+48*60*60*1000))throw httpError("Rencontre hors de la fenêtre des 48 prochaines heures.",422);
   const fixtureKey="football-data:"+String(fixture.id);
-  const existing=await dbRequest(`match_analyses?fixture_id=eq.${encodeURIComponent(fixtureKey)}&expires_at=gt.${encodeURIComponent(now.toISOString())}&select=id&limit=1`);
+  const existing=await dbRequest(`match_analyses?fixture_id=eq.${encodeURIComponent(fixtureKey)}&select=id&limit=1`);
   if(existing.length)return {fixtureId:fixtureKey,status:"already_analyzed",home:homeName,away:awayName};
   const [contextualData,externalEvidence,matchStatistics,providerHubEvidence]=await Promise.all([
     getFixtureContext(fixture,forms),
@@ -2312,8 +2297,8 @@ async function saveFixtureAnalysis(fixture,forms){
     scheduleDensity:{home7d:forms.home.recentMatches7d,away7d:forms.away.recentMatches7d,home14d:forms.home.recentMatches14d,away14d:forms.away.recentMatches14d},
     warning:"Classement, confrontations directes et repos sont intégrés lorsque disponibles. Les actualités sur absences, compositions et tactiques sont des signaux de presse non confirmés. Aucune absence n est considérée officielle sans confirmation indépendante. Les cotes et mouvements de marché ne sont pas encore intégrés."
   };
-  const created=new Date(),expires=new Date(created.getTime()+MAX_ANALYSIS_AGE);
-  await dbRequest("match_analyses",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({fixture_id:fixtureKey,home_team:homeName,away_team:awayName,match_start:kickoff.toISOString(),analysis,created_at:created.toISOString(),expires_at:expires.toISOString()})});
+  const created=new Date();
+  await dbRequest("match_analyses",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({fixture_id:fixtureKey,home_team:homeName,away_team:awayName,match_start:kickoff.toISOString(),analysis,created_at:created.toISOString(),expires_at:PERMANENT_RETENTION_TIMESTAMP})});
   const predictions=await saveAutomaticPredictions({fixtureId:fixtureKey,home:homeName,away:awayName,kickoff:kickoff.toISOString(),analysis});
   let supervisor={status:"unavailable",reason:"Contrôle IA non exécuté."};
   try{
@@ -3009,7 +2994,7 @@ try {
 await scheduledCleanup();
 
 const rows = await dbRequest(  
-  `match_analyses?select=*&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=created_at.desc`  
+  `match_analyses?select=*&order=created_at.desc`  
 );  
 
 res.json({  
