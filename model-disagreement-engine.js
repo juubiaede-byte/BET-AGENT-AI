@@ -26,6 +26,11 @@ function buildModelDisagreement(analysis) {
     if (vector) models.push({ name: "forecast_research", probabilities: vector, source: "analysis.forecastResearch" });
   }
   const atlas = analysis && analysis.outcomeBasinAtlas && analysis.outcomeBasinAtlas.center && analysis.outcomeBasinAtlas.center.probabilities;
+  const monte = analysis && analysis.monteCarlo && analysis.monteCarlo.probabilities;
+  if (monte) {
+    const vector = normalize([monte.homeWin, monte.draw, monte.awayWin]);
+    if (vector) models.push({ name: "monte_carlo", probabilities: vector, source: "analysis.monteCarlo" });
+  }
   if (atlas) {
     const vector = normalize([atlas.home, atlas.draw, atlas.away]);
     if (vector) models.push({ name: "atlas_center", probabilities: vector, source: "analysis.outcomeBasinAtlas.center" });
