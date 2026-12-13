@@ -769,18 +769,18 @@ researchCount++;
 
 function decodeXml(value = "") {
 return String(value)
-.replace(/<!\(CDATA\[([\s\S]*?)\)]>/g, "$1")
-.replace(/&/g, "&")
-.replace(/"/g, '"')
-.replace(/'|'/g, "'")
-.replace(/</g, "<")
-.replace(/>/g, ">")
-.replace(/&#(\d+);/g, (_, n) =>
-String.fromCharCode(Number(n))
-)
+.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
 .replace(/&#x([0-9a-f]+);/gi, (_, n) =>
 String.fromCharCode(parseInt(n, 16))
-);
+)
+.replace(/&#(\\d+);/g, (_, n) =>
+String.fromCharCode(Number(n))
+)
+.replace(/&lt;/g, "<")
+.replace(/&gt;/g, ">")
+.replace(/&quot;/g, '"')
+.replace(/&apos;/g, "'")
+.replace(/&amp;/g, "&");
 }
 
 function cleanText(value = "") {
