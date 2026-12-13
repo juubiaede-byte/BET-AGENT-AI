@@ -33,7 +33,7 @@ function kickoffValue(item) {
     nested(item, ["fixture.date"]), nested(item, ["date_time"]), nested(item, ["datetime"]),
     nested(item, ["scheduled_at"]), nested(item, ["timestamp"]), nested(item, ["date"])
   ]);
-  if (raw === null || /^\\d{4}-\\d{2}-\\d{2}$/.test(String(raw))) return null;
+  if (raw === null || /^\d{4}-\d{2}-\d{2}$/.test(String(raw))) return null;
   let date;
   if (typeof raw === "number" || /^\d{10,13}$/.test(String(raw))) {
     const number = Number(raw);
