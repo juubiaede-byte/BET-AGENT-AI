@@ -12,7 +12,7 @@
 
 ## Secrets à ajouter dans Cloudflare
 
-Dans le Worker `bet-agent-ai`, ouvre **Settings → Variables and Secrets** et ajoute les éléments suivants en choisissant le type **Secret** pour les clés :
+Dans le Worker `bet-agent-ai`, ouvre **Settings → Variables and Secrets** et ajoute les éléments suivants en choisissant le type **Secret** pour les clés. Les cinq premières variables sont nécessaires au fonctionnement principal complet ; les autres activent des fournisseurs ou options supplémentaires :
 
 | Nom | Utilité |
 |---|---|
@@ -23,7 +23,7 @@ Dans le Worker `bet-agent-ai`, ouvre **Settings → Variables and Secrets** et a
 | `THESPORTSDB_KEY` | Clé TheSportsDB |
 | `GROQ_API_KEY` | Analyses et rapports Groq |
 | `CRON_SECRET` | Protection des opérations planifiées |
-| `INTELLIGENCE_INGEST_SECRET` | Secret dédié aux imports externes (facultatif ; sinon `CRON_SECRET` est utilisé) |
+| `INTELLIGENCE_INGEST_SECRET` | Secret dédié aux imports externes (facultatif ; sinon `CRON_SECRET` est utilisé) |\n\nPour déployer depuis GitHub Actions plutôt que depuis un terminal Cloudflare déjà connecté, il faudra aussi configurer dans les **secrets GitHub** `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`. Ces deux valeurs servent au déploiement et ne sont pas des variables de l’application.
 
 Ne place aucune de ces valeurs dans GitHub, dans `index.html`, ni dans un message public.
 
