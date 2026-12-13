@@ -295,12 +295,11 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
   const homeMatches = Number(dataQuality.homeMatches || 0);
   const awayMatches = Number(dataQuality.awayMatches || 0);
   const sampleAdequate = homeMatches >= 5 && awayMatches >= 5;
-  const minimumProbability = 65;
-  const maximumProbability = 90;
+  const minimumProbability = 0;
+  const maximumProbability = 100;
   const eligibleCandidates = candidates.filter(candidate =>
     candidate.probability >= minimumProbability &&
     candidate.probability <= maximumProbability &&
-    // Exclure strictement les marchés 0,5 de la sélection principale.
     candidate.primaryEligible !== false
   );
   const oddsAware = chooseOddsAwareDecision(candidates, {
@@ -308,12 +307,10 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     minimumProbability
   });
   const oddsAvailable = Array.isArray(bookmakerOdds) && bookmakerOdds.length > 0;
-  const best = oddsAvailable
-    ? oddsAware.recommendation
-    : (eligibleCandidates[0] || null);
+  const best = oddsAware.recommendation;
   const oddsStatus = oddsAvailable ? "matched_and_compared" : "not_provided";
   const eligible = sampleAdequate && Boolean(best);
-  const oddsEligible = oddsAvailable ? (sampleAdequate && Boolean(best)) : eligible;
+  const oddsEligible = oddsAvailable && sampleAdequate && Boolean(best);
   const recommendation = oddsEligible ? {
     market: best.market,
     selection: best.selection,
@@ -338,7 +335,7 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
   return {
     status: "calculated",
     probabilities,
-    candidates: oddsAvailable ? oddsAware.candidates : candidates,
+    candidates: oddsAware.candidates.filter(candidate => Number(candidate.odds) >= MIN_PRIMARY_ODDS),
     unavailableMarkets,
     decision: {
       status: oddsEligible ? "recommended" : "no_reliable_pick",
@@ -350,12 +347,12 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
       minimumProbability,
       maximumProbability,
       sample: { homeMatches, awayMatches, adequate: sampleAdequate },
-      confidence: eligible && venueConfirmed ? "limitée à modérée" : "faible",
-      selectionMethod: "Marchés comparés par probabilité estimée, avec seuil de confiance, échantillon minimal et exclusion des lignes 0,5 ; aucune value bet sans cote bookmaker correspondante.",
+      confidence: oddsEligible && venueConfirmed ? "limitée à modérée" : "faible",
+      selectionMethod: "Les marchés sont calculés indépendamment des cotes ; seules les propositions justifiées avec une cote réelle d’au moins 1,20 sont affichées. La sélection principale exige un avantage estimé positif et un échantillon suffisant.",
       oddsStatus,
-      oddsCoverage: oddsAvailable ? oddsAware.oddsCoverage : { received: 0, matched: 0, collectedFrom: 1.25, primaryMinimum: 1.40 },
+      oddsCoverage: oddsAware.oddsCoverage,
       limitations: oddsAvailable ? limitations.filter(item => !item.includes("ne sont pas intégrées")) : limitations,
-      rule: "Collecte des cotes dès 1,25 ; sélection principale uniquement à partir de 1,40, avec probabilité minimale, avantage estimé positif et correspondance exacte du marché. Une seule sélection principale au maximum."
+      rule: "Analyse indépendante des cotes ; afficher uniquement les marchés justifiés disposant d’une cote réelle >= 1,20. Une seule sélection principale au maximum, uniquement si l’avantage estimé est positif et les données suffisantes."
     }
   };
 }
