@@ -89,7 +89,7 @@ a{overflow-wrap:anywhere}
 <div class="card">
 <span class="label">Matchs disponibles</span>
 <h2 id="dashboard-count">—</h2>
-<p class="label">Rencontres dans les 12 prochaines heures</p>
+<p class="label">Rencontres dans les 48 prochaines heures</p>
 </div>
 
 <div class="card">
@@ -120,7 +120,7 @@ a{overflow-wrap:anywhere}
 <h2>⚽ Matchs de football</h2>
 <div class="card">
 <p class="label">RENCONTRES À VENIR</p>
-<p class="notice">Matchs récupérés depuis Football-Data.org dans les 12 prochaines heures.</p>
+<p class="notice">Matchs récupérés depuis Football-Data.org dans les 48 prochaines heures.</p>
 <button id="refresh-button" onclick="loadMatches()">Actualiser les matchs</button>
 </div>
 <div id="matches-list"><div class="loading">Chargement des matchs...</div></div>
@@ -541,7 +541,7 @@ async function loadMatches() {
       addText(
         container,
         "div",
-        "Aucun match programmé dans les 12 prochaines heures.",
+        "Aucun match programmé dans les 48 prochaines heures.",
         "card notice"
       );
       return;
