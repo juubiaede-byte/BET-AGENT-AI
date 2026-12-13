@@ -2,6 +2,7 @@ name: BET AGENT AI checks
 on:
   push:
     branches:
+      - main
       - feature/community-intelligence
   pull_request:
     branches:
