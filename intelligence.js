@@ -19,6 +19,8 @@ module.exports = function(app) {
  async function ensureDefaultSources(){
   for(const source of defaultSources){
    await db("intelligence_sources?on_conflict=name",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(source)});
+   const rows=await db("intelligence_sources?name=eq."+encodeURIComponent(source.name)+"&select=id&limit=1");
+   if(rows.length) await db("intelligence_sources?id=eq."+encodeURIComponent(rows[0].id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({notes:source.notes})});
   }
  }
  app.get("/api/intelligence/sources",async(req,res)=>{try{await ensureDefaultSources();res.json({sources:await db("intelligence_sources?select=*&order=created_at.desc&limit=200")});}catch(e){res.status(e.status||500).json({error:e.message});}});
