@@ -3115,6 +3115,7 @@ function startApplication() {
   if (appBooted) return;
   appBooted = true;
   loadUsage();
+  loadStorage();
   loadMatches();
   loadLive();
   loadCatalog();
