@@ -1245,44 +1245,91 @@ ga: Number(match.ga)
 }
 
 function analyzeMatch(home, away) {
-const homeHomeForm = validateForm(home.homeForm || home.form, "Forme domicile", true);
-const awayAwayForm = validateForm(away.awayForm || away.form, "Forme extérieure", true);
+const homeHomeForm = validateForm(
+home.homeForm || home.form,
+"Forme domicile",
+true
+);
+
+const awayAwayForm = validateForm(
+away.awayForm || away.form,
+"Forme extérieure",
+true
+);
+
 const homeAwayForm = home.awayForm
-  ? validateForm(home.awayForm, "Forme extérieure domicile", true)
-  : null;
+? validateForm(home.awayForm, "Forme extérieure domicile", true)
+: null;
+
 const awayHomeForm = away.homeForm
-  ? validateForm(away.homeForm, "Forme domicile extérieur", true)
-  : null;
+? validateForm(away.homeForm, "Forme domicile extérieur", true)
+: null;
 
-const homeAttack = average(homeHomeForm.map(match => match.gf));
-const homeDefense = average(homeHomeForm.map(match => match.ga));
-const awayAttack = average(awayAwayForm.map(match => match.gf));
-const awayDefense = average(awayAwayForm.map(match => match.ga));
-const expectedHome = Math.max(0.15, Math.min(4.5, (homeAttack + awayDefense) / 2));
-const expectedAway = Math.max(0.15, Math.min(4.5, (awayAttack + homeDefense) / 2));
+const homeAttack = average(
+homeHomeForm.map(match => match.gf)
+);
 
-let homeWin = 0, draw = 0, awayWin = 0, over15 = 0, over25 = 0, over35 = 0, btts = 0;
+const homeDefense = average(
+homeHomeForm.map(match => match.ga)
+);
+
+const awayAttack = average(
+awayAwayForm.map(match => match.gf)
+);
+
+const awayDefense = average(
+awayAwayForm.map(match => match.ga)
+);
+
+const expectedHome = Math.max(
+0.15,
+Math.min(4.5, (homeAttack + awayDefense) / 2)
+);
+
+const expectedAway = Math.max(
+0.15,
+Math.min(4.5, (awayAttack + homeDefense) / 2)
+);
+
+let homeWin = 0;
+let draw = 0;
+let awayWin = 0;
+let over15 = 0;
+let over25 = 0;
+let over35 = 0;
+let btts = 0;
+
 for (let h = 0; h <= 10; h++) {
-  for (let a = 0; a <= 10; a++) {
-    const p = poisson(expectedHome, h) * poisson(expectedAway, a);
-    if (h > a) homeWin += p;
-    else if (h === a) draw += p;
-    else awayWin += p;
-    if (h + a >= 2) over15 += p;
-    if (h + a >= 3) over25 += p;
-    if (h + a >= 4) over35 += p;
-    if (h > 0 && a > 0) btts += p;
-  }
+for (let a = 0; a <= 10; a++) {
+const p =
+poisson(expectedHome, h) *
+poisson(expectedAway, a);
+
+if (h > a) homeWin += p;  
+  else if (h === a) draw += p;  
+  else awayWin += p;  
+
+  if (h + a >= 2) over15 += p;  
+  if (h + a >= 3) over25 += p;  
+  if (h + a >= 4) over35 += p;  
+  if (h > 0 && a > 0) btts += p;  
 }
+
+}
+
 
 const expectedGoals = { home: expectedHome, away: expectedAway };
 const forecastResearch = buildForecastResearch({
-  homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals
+  homeForm: homeHomeForm,
+  awayForm: awayAwayForm,
+  expectedGoals
 });
 const outcomeBasinAtlas = buildOutcomeBasinAtlas({ expectedGoals });
 const monteCarlo = runMonteCarlo({ expectedGoals, simulations: 10000 });
 const discoveryResearch = buildDiscoveryResearch({
-  homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals
+  homeForm: homeHomeForm,
+  awayForm: awayAwayForm,
+  expectedGoals
 });
 const modelDisagreement = buildModelDisagreement({
   probabilities: {
@@ -1303,39 +1350,48 @@ const researchPriority = buildResearchPriority({
 });
 
 return {
-  method: "Poisson avec distinction domicile/extérieur",
-  expectedGoals: {
-    home: Number(expectedHome.toFixed(2)),
-    away: Number(expectedAway.toFixed(2))
-  },
-  probabilities: {
-    homeWin: percent(homeWin),
-    draw: percent(draw),
-    awayWin: percent(awayWin),
-    over15: percent(over15),
-    over25: percent(over25),
-    over35: percent(over35),
-    under25: percent(1 - over25),
-    btts: percent(btts)
-  },
-  data: {
-    homeTeamHomeMatches: homeHomeForm.length,
-    awayTeamAwayMatches: awayAwayForm.length,
-    homeTeamAwayMatches: homeAwayForm ? homeAwayForm.length : 0,
-    awayTeamHomeMatches: awayHomeForm ? awayHomeForm.length : 0,
-    additionalSplitFormsProvided: Boolean(homeAwayForm && awayHomeForm)
-  },
-  calculation: {
-    homeExpectedGoals: "Moyenne entre buts marqués à domicile par l'équipe qui reçoit et buts encaissés à l'extérieur par l'équipe visiteuse.",
-    awayExpectedGoals: "Moyenne entre buts marqués à l'extérieur par l'équipe visiteuse et buts encaissés à domicile par l'équipe qui reçoit."
-  },
-  forecastResearch,
-  outcomeBasinAtlas,
-  monteCarlo,
-  discoveryResearch,
-  modelDisagreement,
-  researchPriority,
-  warning: "Estimation statistique basée sur les résultats fournis. Elle ne garantit pas le résultat."
+method: "Poisson avec distinction domicile/extérieur",
+
+expectedGoals: {  
+  home: Number(expectedHome.toFixed(2)),  
+  away: Number(expectedAway.toFixed(2))  
+},  
+
+probabilities: {  
+  homeWin: percent(homeWin),  
+  draw: percent(draw),  
+  awayWin: percent(awayWin),  
+  over15: percent(over15),  
+  over25: percent(over25),  
+  over35: percent(over35),  
+  under25: percent(1 - over25),  
+  btts: percent(btts)  
+},  
+
+data: {  
+  homeTeamHomeMatches: homeHomeForm.length,  
+  awayTeamAwayMatches: awayAwayForm.length,  
+  homeTeamAwayMatches: homeAwayForm ? homeAwayForm.length : 0,  
+  awayTeamHomeMatches: awayHomeForm ? awayHomeForm.length : 0,  
+  additionalSplitFormsProvided: Boolean(  
+    homeAwayForm && awayHomeForm  
+  )  
+},  
+
+calculation: {  
+  homeExpectedGoals:  
+    "Moyenne entre buts marqués à domicile par l'équipe qui reçoit et buts encaissés à l'extérieur par l'équipe visiteuse.",  
+  awayExpectedGoals:  
+    "Moyenne entre buts marqués à l'extérieur par l'équipe visiteuse et buts encaissés à domicile par l'équipe qui reçoit."  
+},  
+
+forecastResearch: buildForecastResearch({ homeForm: homeHomeForm, awayForm: awayAwayForm, expectedGoals: { home: expectedHome, away: expectedAway } }),
+
+outcomeBasinAtlas: buildOutcomeBasinAtlas({ expectedGoals: { home: expectedHome, away: expectedAway } }),
+
+warning:
+  "Estimation statistique basée sur les résultats fournis. Elle ne garantit pas le résultat."
+
 };
 }
 
