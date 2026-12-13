@@ -1024,9 +1024,9 @@ const cached = await getCache(cacheKey);
 
 if (cached !== null) return { ...cached, fromCache: true };
 // Une recherche approfondie ne consomme qu'une unité si au moins une requête sort du cache.
-if (!quotaState || !quotaState.counted) {
+if (quotaState && !quotaState.counted) {
   checkResearchLimit();
-  if (quotaState) quotaState.counted = true;
+  quotaState.counted = true;
 }
 
 const params = new URLSearchParams({
@@ -1213,7 +1213,7 @@ for (const item of followUps.slice(
   MAX_SEARCHES_PER_MATCH - searches.length  
 )) {  
   try {  
-    const result = await googleNewsSearch(item.query);  
+    const result = await googleNewsSearch(item.query, researchQuotaState);  
 
     searches.push({  
       category: item.category,  
