@@ -36,7 +36,7 @@ function buildDecisionModel({ expectedGoals, dataQuality = {} } = {}) {
   const home = poissonDistribution(homeLambda);
   const away = poissonDistribution(awayLambda);
   let homeWin = 0, draw = 0, awayWin = 0, bttsYes = 0;
-  const totals = { over15: 0, over25: 0, over35: 0 };
+  const totals = { over05: 0, over15: 0, over25: 0, over35: 0, over45: 0 };
   for (let h = 0; h < home.length; h++) {
     for (let a = 0; a < away.length; a++) {
       const p = home[h] * away[a];
@@ -44,29 +44,51 @@ function buildDecisionModel({ expectedGoals, dataQuality = {} } = {}) {
       else if (h === a) draw += p;
       else awayWin += p;
       if (h > 0 && a > 0) bttsYes += p;
-      if (h + a >= 2) totals.over15 += p;
-      if (h + a >= 3) totals.over25 += p;
-      if (h + a >= 4) totals.over35 += p;
+      const totalGoals = h + a;
+      if (totalGoals >= 1) totals.over05 += p;
+      if (totalGoals >= 2) totals.over15 += p;
+      if (totalGoals >= 3) totals.over25 += p;
+      if (totalGoals >= 4) totals.over35 += p;
+      if (totalGoals >= 5) totals.over45 += p;
     }
   }
   const pct = value => round(value * 100, 1);
+  const homeOver05 = 1 - home[0], homeOver15 = 1 - home[0] - home[1], homeOver25 = 1 - home[0] - home[1] - home[2];
+  const awayOver05 = 1 - away[0], awayOver15 = 1 - away[0] - away[1], awayOver25 = 1 - away[0] - away[1] - away[2];
   const probabilities = {
     homeWin: pct(homeWin), draw: pct(draw), awayWin: pct(awayWin),
+    doubleChance1X: pct(homeWin + draw), doubleChanceX2: pct(draw + awayWin), doubleChance12: pct(homeWin + awayWin),
+    over05: pct(totals.over05), under05: pct(1 - totals.over05),
     over15: pct(totals.over15), under15: pct(1 - totals.over15),
     over25: pct(totals.over25), under25: pct(1 - totals.over25),
     over35: pct(totals.over35), under35: pct(1 - totals.over35),
+    over45: pct(totals.over45), under45: pct(1 - totals.over45),
+    homeOver05: pct(homeOver05), homeOver15: pct(homeOver15), homeOver25: pct(homeOver25),
+    awayOver05: pct(awayOver05), awayOver15: pct(awayOver15), awayOver25: pct(awayOver25),
     bttsYes: pct(bttsYes), bttsNo: pct(1 - bttsYes)
   };
   const candidates = [
     { market: "1X2", selection: "1", probability: probabilities.homeWin, label: "Victoire domicile" },
     { market: "1X2", selection: "X", probability: probabilities.draw, label: "Match nul" },
     { market: "1X2", selection: "2", probability: probabilities.awayWin, label: "Victoire extérieur" },
-    { market: "TOTAL_GOALS", selection: "OVER_1.5", line: 1.5, probability: probabilities.over15, label: "Plus de 1,5 but" },
-    { market: "TOTAL_GOALS", selection: "UNDER_1.5", line: 1.5, probability: probabilities.under15, label: "Moins de 1,5 but" },
-    { market: "TOTAL_GOALS", selection: "OVER_2.5", line: 2.5, probability: probabilities.over25, label: "Plus de 2,5 buts" },
-    { market: "TOTAL_GOALS", selection: "UNDER_2.5", line: 2.5, probability: probabilities.under25, label: "Moins de 2,5 buts" },
-    { market: "TOTAL_GOALS", selection: "OVER_3.5", line: 3.5, probability: probabilities.over35, label: "Plus de 3,5 buts" },
-    { market: "TOTAL_GOALS", selection: "UNDER_3.5", line: 3.5, probability: probabilities.under35, label: "Moins de 3,5 buts" },
+    { market: "DOUBLE_CHANCE", selection: "1X", probability: probabilities.doubleChance1X, label: "Domicile ou nul" },
+    { market: "DOUBLE_CHANCE", selection: "X2", probability: probabilities.doubleChanceX2, label: "Nul ou extérieur" },
+    { market: "DOUBLE_CHANCE", selection: "12", probability: probabilities.doubleChance12, label: "Une des deux équipes gagne" },
+    ...[0.5, 1.5, 2.5, 3.5, 4.5].flatMap(line => {
+      const key = String(line).replace(".", "");
+      return [
+        { market: "TOTAL_GOALS", selection: "OVER_" + line, line, probability: probabilities["over" + key], label: "Plus de " + line + " but(s)" },
+        { market: "TOTAL_GOALS", selection: "UNDER_" + line, line, probability: probabilities["under" + key], label: "Moins de " + line + " but(s)" }
+      ];
+    }),
+    ...[
+      ["home", "Équipe domicile", probabilities.homeOver05, probabilities.homeOver15, probabilities.homeOver25],
+      ["away", "Équipe extérieure", probabilities.awayOver05, probabilities.awayOver15, probabilities.awayOver25]
+    ].flatMap(([side, label, p05, p15, p25]) => [
+      { market: side === "home" ? "TEAM_GOALS_HOME" : "TEAM_GOALS_AWAY", selection: "OVER_0.5", line: 0.5, probability: p05, label: label + " : plus de 0,5 but" },
+      { market: side === "home" ? "TEAM_GOALS_HOME" : "TEAM_GOALS_AWAY", selection: "OVER_1.5", line: 1.5, probability: p15, label: label + " : plus de 1,5 but" },
+      { market: side === "home" ? "TEAM_GOALS_HOME" : "TEAM_GOALS_AWAY", selection: "OVER_2.5", line: 2.5, probability: p25, label: label + " : plus de 2,5 buts" }
+    ]),
     { market: "BTTS", selection: "YES", probability: probabilities.bttsYes, label: "Les deux équipes marquent : oui" },
     { market: "BTTS", selection: "NO", probability: probabilities.bttsNo, label: "Les deux équipes marquent : non" }
   ];
