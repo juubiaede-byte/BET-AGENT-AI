@@ -16,6 +16,7 @@ const { buildDecisionModel } = require("./single-match-decision-engine");
 const { buildContextualAdjustment } = require("./match-context-engine");
 const { buildExternalEvidence, eventMatchesFixture } = require("./external-evidence-engine");
 const { buildMatchNewsEvidence } = require("./match-news-evidence-engine");
+const { LEAGUE_FOLDERS, seasonCode, buildMatchStatisticsEvidence } = require("./match-statistics-evidence-engine");
 
 const app = express();
 app.use(cors());
@@ -363,6 +364,62 @@ const data = await response.json();
 await setCache(url, provider, data, cacheDuration);
 
 return { data, fromCache: false };
+}
+
+// Téléchargement texte contrôlé pour les CSV publics : cache, quota et timeout.
+async function trackedTextFetch(url, provider, cacheDuration = 12 * 60 * 60 * 1000) {
+  const cached = await getCache(url);
+  if (cached && typeof cached.text === "string") {
+    return { data: cached.text, fromCache: true };
+  }
+  await reserveRequest(provider);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  let response;
+  try {
+    response = await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (!response.ok) {
+    throw httpError(`Erreur ${provider}: HTTP ${response.status}`, response.status);
+  }
+  const data = await response.text();
+  if (!data || data.length > 8 * 1024 * 1024) {
+    throw httpError(`Fichier ${provider} vide ou trop volumineux.`, 502);
+  }
+  await setCache(url, provider, { text: data }, cacheDuration);
+  return { data, fromCache: false };
+}
+
+async function getMatchStatisticsEvidence(fixture) {
+  const code = String(fixture?.competition?.code || "").toUpperCase();
+  const folder = LEAGUE_FOLDERS[code];
+  if (!folder) {
+    return buildMatchStatisticsEvidence({ fixture, csvText: null });
+  }
+  const season = seasonCode(fixture?.utcDate);
+  if (!season) {
+    return { status: "unavailable", source: "open-matchday", reason: "Saison ou date inconnue." };
+  }
+  const url = `https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data/${folder}/results_${season}.csv`;
+  try {
+    const result = await trackedTextFetch(url, "OPEN_MATCHDAY", 12 * 60 * 60 * 1000);
+    return {
+      ...buildMatchStatisticsEvidence({ fixture, csvText: result.data, minimumSample: 5 }),
+      cache: result.fromCache,
+      sourceUrl: "https://github.com/oladeeayo/open-matchday"
+    };
+  } catch (error) {
+    return {
+      status: "unavailable",
+      source: "open-matchday",
+      competitionCode: code,
+      folder,
+      season,
+      reason: String(error.message || error).slice(0, 200)
+    };
+  }
 }
 
 // =====================================
@@ -2049,9 +2106,10 @@ async function saveFixtureAnalysis(fixture,forms){
   const fixtureKey="football-data:"+String(fixture.id);
   const existing=await dbRequest(`match_analyses?fixture_id=eq.${encodeURIComponent(fixtureKey)}&expires_at=gt.${encodeURIComponent(now.toISOString())}&select=id&limit=1`);
   if(existing.length)return {fixtureId:fixtureKey,status:"already_analyzed",home:homeName,away:awayName};
-  const [contextualData,externalEvidence]=await Promise.all([
+  const [contextualData,externalEvidence,matchStatistics]=await Promise.all([
     getFixtureContext(fixture,forms),
-    getExternalEvidence(fixture)
+    getExternalEvidence(fixture),
+    getMatchStatisticsEvidence(fixture)
   ]);
   const analysis=analyzeMatch(
     {id:fixture.homeTeam?.id,name:homeName,homeForm:forms.home.form},
@@ -2059,6 +2117,7 @@ async function saveFixtureAnalysis(fixture,forms){
     {homeVenueConfirmed:forms.home.exactVenue,awayVenueConfirmed:forms.away.exactVenue,contextualData}
   );
   analysis.externalEvidence=externalEvidence;
+  analysis.matchStatistics=matchStatistics;
   analysis.newsEvidence=contextualData.newsResearch.evidence;
   analysis.newsResearch={status:contextualData.newsResearch.status,searches:contextualData.newsResearch.searches,errors:contextualData.newsResearch.errors};
   analysis.dataQuality={
@@ -2074,6 +2133,9 @@ async function saveFixtureAnalysis(fixture,forms){
     externalSourceCount:externalEvidence.independentSourceCount||0,
     externalConsensusCount:safeArray(externalEvidence.consensus).length,
     publicPollCount:safeArray(externalEvidence.polls).length,
+    matchStatistics:matchStatistics.status,
+    matchStatisticsAvailableMetrics:matchStatistics.availableMetrics||0,
+    matchStatisticsSource:"open-matchday",
     restDays:{home:forms.home.restDays,away:forms.away.restDays},
     scheduleDensity:{home7d:forms.home.recentMatches7d,away7d:forms.away.recentMatches7d,home14d:forms.home.recentMatches14d,away14d:forms.away.recentMatches14d},
     warning:"Classement, confrontations directes et repos sont intégrés lorsque disponibles. Les actualités sur absences, compositions et tactiques sont des signaux de presse non confirmés. Aucune absence n est considérée officielle sans confirmation indépendante. Les cotes et mouvements de marché ne sont pas encore intégrés."

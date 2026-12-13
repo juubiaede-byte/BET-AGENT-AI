@@ -1839,16 +1839,47 @@ async function loadPrimaryDecisions() {
           { label: "Victoire extérieur", probability: Number(probs.awayWin) }
         ].filter(item => Number.isFinite(item.probability));
         outcomes.sort((a, b) => b.probability - a.probability);
-        const fallback = outcomes[0] || null;
+        const tied = outcomes.length > 1 &&
+          Math.abs(outcomes[0].probability - outcomes[1].probability) < 0.05;
+        const fallback = outcomes.length
+          ? {
+              label: tied ? outcomes[0].label + " et " + outcomes[1].label + " à égalité" : outcomes[0].label,
+              probability: outcomes[0].probability,
+              tied
+            }
+          : null;
         addText(card, "p", "Aucun pronostic validé : niveau de preuve insuffisant.", "notice");
         if (strongest.label) {
           addText(card, "p", "Scénario statistique le plus probable : " + strongest.label + " (" + strongest.probability + "%).", "success");
         } else if (fallback) {
-          addText(card, "p", "Issue 1X2 la plus probable : " + fallback.label + " (" + fallback.probability + "%).", "success");
+          addText(card, "p", "Issue 1X2 la plus probable : " + fallback.label + " (" + fallback.probability + "%" + (fallback.tied ? " chacune" : "") + ").", "success");
         }
         addText(card, "p", "Cette issue est la plus probable parmi les trois, pas une certitude ni une sélection validée.", "small");
       }
       if (probs.homeWin != null) addText(card, "p", "Probabilités 1X2 : domicile " + probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%", "small");
+      const matchStats = analysis.matchStatistics || {};
+      const statLabels = {
+        corners: "corners",
+        shots: "tirs",
+        shotsOnTarget: "tirs cadrés",
+        fouls: "fautes",
+        yellowCards: "cartons jaunes",
+        redCards: "cartons rouges"
+      };
+      const statParts = Object.entries(statLabels)
+        .filter(([key]) => matchStats.metrics?.[key]?.status === "available")
+        .map(([key, label]) => label + " ≈ " + matchStats.metrics[key].expectedTotal);
+      if (statParts.length) {
+        addText(card, "p", "Moyennes historiques (open-matchday) : " + statParts.join(" • ") + ". Ce ne sont pas encore des probabilités de marché.", "small");
+        const statsSourceLink = document.createElement("a");
+        statsSourceLink.href = matchStats.sourceUrl || "https://github.com/oladeeayo/open-matchday";
+        statsSourceLink.target = "_blank";
+        statsSourceLink.rel = "noopener noreferrer";
+        statsSourceLink.textContent = "Source des statistiques historiques";
+        card.appendChild(statsSourceLink);
+      } else if (matchStats.status && !["unsupported_competition", "unavailable"].includes(matchStats.status)) {
+        addText(card, "p", "Statistiques historiques : échantillon insuffisant pour calculer des moyennes fiables.", "small");
+      }
       const contextual = analysis.contextualAnalysis || {};
       const evidence = contextual.evidence || {};
       if (evidence.standings) {
