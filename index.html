@@ -253,6 +253,11 @@ a{overflow-wrap:anywhere}
 
 <div class="card">
 <p class="notice">Les pronostics sont générés automatiquement lors d'une analyse de match programmé. Les analyses manuelles ne sont pas enregistrées.</p>
+<div class="card">
+<h3>Décision principale par match</h3>
+<p class="notice">Le nouveau moteur affiche au maximum une sélection principale par rencontre. Si les preuves sont insuffisantes, il affiche explicitement qu'aucun pronostic fiable n'est retenu. Les anciens enregistrements restent conservés dans l'historique ci-dessous.</p>
+<div id="primary-decisions-list" class="notice">Chargement des décisions principales...</div>
+</div>
 <div class="controls">
 <button onclick="loadPredictions()">Actualiser</button>
 <button class="secondary" onclick="loadPerformance()">Performances</button>
@@ -1795,7 +1800,46 @@ function statusLabel(status) {
   return labels[status] || status || "Inconnu";
 }
 
+async function loadPrimaryDecisions() {
+  const container = document.getElementById("primary-decisions-list");
+  if (!container) return;
+  container.textContent = "Chargement des décisions principales...";
+  try {
+    const data = await api("/api/analyses");
+    const rows = (data.analyses || []).slice(0, 12);
+    container.replaceChildren();
+    if (!rows.length) {
+      addText(container, "p", "Aucune analyse récente.", "notice");
+      return;
+    }
+    rows.forEach(row => {
+      const analysis = row.analysis || {};
+      const decision = analysis.decision || {};
+      const probs = analysis.marketProbabilities || analysis.probabilities || {};
+      const card = document.createElement("div");
+      card.className = "prediction";
+      addText(card, "h3", (row.home_team || "Domicile") + " — " + (row.away_team || "Extérieur"));
+      addText(card, "p", "Coup d'envoi : " + formatDate(row.match_start), "small");
+      if (decision.status === "recommended" && decision.recommendation) {
+        const pick = decision.recommendation;
+        addText(card, "p", "Sélection principale : " + (pick.label || (pick.market + " — " + pick.selection)), "success");
+        addText(card, "p", "Probabilité estimée : " + pick.probability + "% • Confiance : " + (decision.confidence || "non évaluée"), "notice");
+      } else {
+        const strongest = decision.strongestScenario || {};
+        addText(card, "p", "Aucun pronostic fiable retenu.", "notice");
+        if (strongest.label) addText(card, "p", "Scénario statistique le plus probable : " + strongest.label + " (" + strongest.probability + "%), sans validation suffisante.", "small");
+      }
+      if (probs.homeWin != null) addText(card, "p", "1X2 : domicile " + probs.homeWin + "% • nul " + probs.draw + "% • extérieur " + probs.awayWin + "%", "small");
+      (decision.limitations || []).slice(0, 3).forEach(item => addText(card, "p", "Limite : " + item, "small"));
+      container.appendChild(card);
+    });
+  } catch (error) {
+    container.textContent = "Décisions indisponibles : " + error.message;
+  }
+}
+
 async function loadPredictions() {
+  loadPrimaryDecisions();
   const container = document.getElementById("predictions-list");
   container.textContent = "Chargement des pronostics...";
 
