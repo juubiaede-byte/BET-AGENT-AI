@@ -238,10 +238,10 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
     }
     const market = "ASIAN_HANDICAP_HOME_" + (handicap > 0 ? "+" : "") + handicap;
     const decisive = Math.max(1e-12, homeWinWithHandicap + awayWinWithHandicap);
-    add(market, "HOME", pct(homeWinWithHandicap / decisive * 100), {
+    add(market, "HOME", pct(homeWinWithHandicap / decisive), {
       line: handicap, label: "Handicap asiatique domicile " + (handicap > 0 ? "+" : "") + handicap
     });
-    add(market, "AWAY", pct(awayWinWithHandicap / decisive * 100), {
+    add(market, "AWAY", pct(awayWinWithHandicap / decisive), {
       line: handicap, label: "Handicap asiatique extérieur contre " + handicap
     });
     if (push > 0) {
