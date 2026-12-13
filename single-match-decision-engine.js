@@ -104,8 +104,8 @@ function buildDecisionModel({ expectedGoals, dataQuality = {} } = {}) {
     probability: best.probability, label: best.label
   } : null;
   const limitations = [
-    "Modèle statistique Poisson fondé sur les buts récents.",
-    "Classement, confrontations directes, absences, compositions, tactiques, fatigue, cotes et pronostics externes ne sont pas encore intégrés à ce calcul."
+    "Modèle statistique Poisson fondé sur les buts récents et les buts attendus ajustés en amont lorsque classement, confrontations directes et repos sont disponibles.",
+    "Les articles d actualité, absences non confirmées, compositions probables, tactiques, cotes, votes, corners et cartons ne sont pas des variables quantitatives de ce moteur."
   ];
   if (!sampleAdequate) limitations.push("Échantillon inférieur à cinq matchs par équipe.");
   const venueConfirmed = dataQuality.homeVenueConfirmed === true && dataQuality.awayVenueConfirmed === true;
