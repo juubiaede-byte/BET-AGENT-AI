@@ -89,6 +89,34 @@ module.exports = function registerIntelligenceAgent(app) {
     return parseRss(xml).slice(0, 8);
   }
 
+
+  async function ensureAgentSource() {
+    const name = "Google Actualités RSS";
+    const rows = await db("intelligence_sources?name=eq." + encodeURIComponent(name) + "&select=id&limit=1");
+    const source = {
+      name,
+      source_type: "public_news_feed",
+      homepage_url: "https://news.google.com/",
+      access_mode: "public_rss",
+      status: "active",
+      notes: "Flux RSS public utilisé par l'agent de veille. Les résultats sont des références éditoriales à vérifier, pas des pronostics validés."
+    };
+    if (rows.length) {
+      await db("intelligence_sources?id=eq." + encodeURIComponent(rows[0].id), {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify(source)
+      });
+      return rows[0].id;
+    }
+    const created = await db("intelligence_sources", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(source)
+    });
+    return created[0] && created[0].id || null;
+  }
+
   app.get("/api/intelligence/agent/status", (req, res) => {
     res.json({
       agent: "BET AGENT AI — veille externe",
@@ -147,6 +175,7 @@ module.exports = function registerIntelligenceAgent(app) {
         };
       });
 
+      const agentSourceId = await ensureAgentSource();
       running = true;
       lastRunAt = Date.now();
       const startedAt = new Date().toISOString();
@@ -175,6 +204,8 @@ module.exports = function registerIntelligenceAgent(app) {
 
           const observation = {
             id: hash({ event, startedAt }),
+            sourceId: agentSourceId,
+            sourceName: "Google Actualités RSS",
             event,
             collectedAt: startedAt,
             searchEngine: "Google Actualités RSS",
