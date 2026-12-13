@@ -295,8 +295,8 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
   const homeMatches = Number(dataQuality.homeMatches || 0);
   const awayMatches = Number(dataQuality.awayMatches || 0);
   const sampleAdequate = homeMatches >= 5 && awayMatches >= 5;
-  const minimumProbability = requireBookmakerOdds ? 0 : 65;
-  const maximumProbability = requireBookmakerOdds ? 100 : 90;
+  const minimumProbability = 65;
+  const maximumProbability = 90;
   const eligibleCandidates = candidates.filter(candidate =>
     candidate.probability >= minimumProbability &&
     candidate.probability <= maximumProbability &&
@@ -304,7 +304,8 @@ function buildDecisionModel({ expectedGoals, dataQuality = {}, bookmakerOdds = n
   );
   const oddsAware = chooseOddsAwareDecision(candidates, {
     odds: Array.isArray(bookmakerOdds) ? bookmakerOdds : [],
-    minimumProbability
+    minimumProbability,
+    maximumProbability
   });
   const oddsAvailable = Array.isArray(bookmakerOdds) && bookmakerOdds.length > 0;
   const best = requireBookmakerOdds
