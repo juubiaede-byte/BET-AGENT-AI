@@ -157,7 +157,7 @@ function summarizeSide(rows, teamName, side, cutoffDate, columns) {
     if (!isHome && !isAway) return false;
     return columns.some(column => numberOrNull(row[isHome ? column[0] : column[1]]) !== null);
   }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const useVenue = venueRows.length >= 3;
+  const useVenue = venueRows.length >= 5;
   const chosen = (useVenue ? venueRows : allRows).slice(0, 10);
   const values = chosen.map(row => {
     const isHome = teamMatches(teamName, row.home);
@@ -205,7 +205,7 @@ function buildMatchStatisticsEvidence({ fixture, csvText, minimumSample = 5 } = 
   const rows = parseCsv(csvText);
   const homeName = fixture?.homeTeam?.name || "";
   const awayName = fixture?.awayTeam?.name || "";
-  if (!rows.length || !rows[0] && !rows.length) {
+  if (!rows.length) {
     return { status: "unavailable", source: "open-matchday", competitionCode, folder, reason: "Aucune ligne historique." };
   }
 
