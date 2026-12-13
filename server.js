@@ -98,7 +98,7 @@ return Number.isFinite(number) ? number : null;
 function dbHeaders(extra = {}) {
 return {
 apikey: SUPABASE_KEY,
-Authorization: Bearer ${SUPABASE_KEY},
+Authorization: `Bearer ${SUPABASE_KEY}`,
 "Content-Type": "application/json",
 ...extra
 };
