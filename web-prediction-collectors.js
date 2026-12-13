@@ -9,7 +9,8 @@ const SOURCE_CONFIG = [
     accessMode: "authorized_public_pages",
     pages: [
       { url: "https://accuratepredict.com/football-predictions/today", dayOffset: 0 },
-      { url: "https://accuratepredict.com/football-predictions/tomorrow", dayOffset: 1 }
+      { url: "https://accuratepredict.com/football-predictions/tomorrow", dayOffset: 1 },
+      { url: "https://accuratepredict.com/football-predictions/results", dayOffset: null, pageType: "results" }
     ]
   },
   {
@@ -17,7 +18,8 @@ const SOURCE_CONFIG = [
     homepage: "https://prebetone.com/",
     accessMode: "authorized_public_pages",
     pages: [
-      { url: "https://prebetone.com/predictions", dayOffset: 0 }
+      { url: "https://prebetone.com/predictions", dayOffset: 0, pageType: "upcoming" },
+      { url: "https://prebetone.com/track-record", dayOffset: null, pageType: "track-record" }
     ]
   }
 ];
@@ -364,12 +366,18 @@ async function collectWebPredictions() {
       summary.pagesFetched++;
       if (!fetched.ok) {
         sourceResult.status = "partial";
+        try {
+          await persistSnapshot(source, page, fetched, [], observedAt, "blocked_or_unavailable");
+          summary.snapshotsSaved++;
+        } catch (snapshotError) {
+          summary.errors.push({ source: source.name, url: page.url, error: "Snapshot d’échec non enregistré: " + snapshotError.message });
+        }
         sourceResult.pages.push({ url: page.url, status: "blocked_or_unavailable", httpStatus: fetched.status, error: fetched.error });
         summary.errors.push({ source: source.name, url: page.url, error: fetched.error });
         continue;
       }
       const records = source.name === "AccuratePredict"
-        ? parseAccurateRows(fetched.html, page, observedAt)
+        ? (page.pageType === "results" ? parseAccurateRows(fetched.html, page, observedAt) : parseAccurateRows(fetched.html, page, observedAt))
         : parsePrebetone(fetched.html, page, observedAt);
       const extractionStatus = records.length ? "parsed" : "page_read_no_records";
       try {
