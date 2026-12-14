@@ -104,8 +104,10 @@ function buildCoupon(analyses, now = Date.now()) {
       if (!quotes.length) continue;
       const best = quotes.reduce((a,b) => b.odds > a.odds ? b : a);
       picks.push({ fixtureId:clean(row.fixture_id,160), home:clean(row.home_team,100), away:clean(row.away_team,100),
-        kickoff:new Date(kickoff).toISOString(), label:marketLabel(candidate), probability,
-        odds:best.odds, bookmaker:best.bookmaker, source:best.source, observedAt:best.observedAt });
+        kickoff:new Date(kickoff).toISOString(), market:clean(candidate.market,80).toUpperCase(),
+        selection:clean(candidate.selection,100).toUpperCase(), line:candidate.line==null?null:number(candidate.line),
+        label:marketLabel(candidate), probability, odds:best.odds, bookmaker:best.bookmaker,
+        source:best.source, observedAt:best.observedAt });
     }
   }
   return picks.sort((a,b) => b.probability-a.probability);
