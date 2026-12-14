@@ -181,6 +181,8 @@ function buildReportText(report) {
     lines.push((i+1)+". "+p.home+" – "+p.away+" | "+p.label);
     lines.push("Probabilité modèle : "+p.probability+"% | Cote : "+p.odds+" | "+p.bookmaker+" | EV : "+p.expectedReturnPercent+"%");
     lines.push("Source : "+p.source+" | Relevé : "+p.observedAt);
+    if(p.aiReason) lines.push("Pourquoi : "+p.aiReason);
+    if(p.aiRisk) lines.push("Risque : "+p.aiRisk);
   }); else lines.push("Aucune sélection validée : données ou preuves insuffisantes.");
   lines.push("","COUPON DU JOUR (probabilité >70%, cote ≥1,30)");
   if(report.coupon.length) report.coupon.forEach((p,i)=>lines.push((i+1)+". "+p.home+" – "+p.away+" | "+p.label+" | "+p.probability+"% | cote "+p.odds+" ("+p.bookmaker+")"));
@@ -248,7 +250,6 @@ async function runLaboratoryCycle(options={}) {
         predictionsLoaded:predictions.length,candidatesWithVerifiedOdds:candidates.length,candidatesIncludedForAI:eligibleCandidates.length,
         omittedMatches:Math.max(0,upcoming.length-compactMatches.length),omittedCandidates:Math.max(0,candidates.length-eligibleCandidates.length)},
       history,ai,selections:selected,coupon,telegram:{status:"not_requested"}};
-    await persistReport(report);
     if(options.sendTelegram){try{report.telegram=await sendTelegram(report);}catch(error){report.telegram={status:"error",reason:clean(error.message,260)};}}
     await persistReport(report);
     return report;
