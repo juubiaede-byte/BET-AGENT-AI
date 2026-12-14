@@ -50,3 +50,17 @@ test("le bilan distingue gagnés, perdus, attente et calcule le multiplicateur p
   assert.equal(coupon.status,"lost");
   assert.equal(coupon.uniqueMatches,3);
 });
+
+
+test("le message Telegram contient les détails de chaque pronostic enregistré",()=>{
+  const {buildTelegramPickText}=require("./coupon-performance");
+  const pick=normalizePick(base,"coupon_du_jour","2026-12-14T11:00:00.000Z");
+  const message=buildTelegramPickText(pick);
+  assert.match(message,/NOUVEAU PRONOSTIC VALIDÉ/);
+  assert.match(message,/Home FC — Away FC/);
+  assert.match(message,/Plus de 2,5 buts/);
+  assert.match(message,/Cote enregistrée : 1\.50/);
+  assert.match(message,/Probabilité estimée : 75\.0%/);
+  assert.match(message,/Enregistré dans Performances des coupons/);
+  assert.match(message,/Résultat : EN ATTENTE/);
+});
