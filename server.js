@@ -2748,15 +2748,34 @@ async function runDailyFootballOperations() {
     }
   }
 
-  // Lecture paginée des pronostics classiques en attente.
+  // Lecture paginée circulaire : le curseur permet de parcourir progressivement
+  // les archives même si certains anciens pronostics restent en attente.
   let classicEvaluated = 0, classicFixtures = 0;
-  const pendingRows = [];
-  for (let offset = 0; offset < 10000; offset += 1000) {
-    const page = await dbRequest("predictions?status=eq.pending&select=*&order=fixture_id.asc", {
-      headers: { Range: offset + "-" + (offset + 999) }
-    });
-    pendingRows.push(...safeArray(page));
-    if (!page || page.length < 1000) break;
+  const classicCursor = await getCache("BET_CLASSIC_PENDING_CURSOR") || {};
+  const readPendingPredictions = async (afterFixtureId = null) => {
+    const rows = [];
+    const afterFilter = afterFixtureId
+      ? "&fixture_id=gt." + encodeURIComponent(afterFixtureId)
+      : "";
+    for (let offset = 0; offset < 10000; offset += 1000) {
+      const page = await dbRequest(
+        "predictions?status=eq.pending&select=*&order=fixture_id.asc" + afterFilter,
+        { headers: { Range: offset + "-" + (offset + 999) } }
+      );
+      rows.push(...safeArray(page));
+      if (!page || page.length < 1000) break;
+    }
+    return rows;
+  };
+  let pendingRows = await readPendingPredictions(classicCursor.lastFixtureId || null);
+  if (!pendingRows.length && classicCursor.lastFixtureId) {
+    pendingRows = await readPendingPredictions();
+  }
+  if (pendingRows.length) {
+    await setCache("BET_CLASSIC_PENDING_CURSOR", "BET_AGENT_AI_CLASSIC_CURSOR", {
+      lastFixtureId: String(pendingRows[pendingRows.length - 1].fixture_id || ""),
+      updatedAt: new Date(now).toISOString()
+    }, 365 * 24 * 60 * 60 * 1000);
   }
 
   // Rattrapage historique progressif : l'API accepte une liste d'identifiants de matchs.
@@ -2865,7 +2884,11 @@ async function runDailyFootballOperations() {
     status: "completed", timezone: "Africa/Algiers",
     resultsWindow: { dateFrom, dateTo, providerMatches: allMatches.length, resultsAvailable: settledMatches.size },
     calendar: { date: localDate, upcomingStored: upcoming.length, cacheKey: "BET_DAILY_FIXTURE_CALENDAR" },
-    classicPredictions: { fixturesEvaluated: classicFixtures, predictionsEvaluated: classicEvaluated },
+    classicPredictions: {
+      rowsScanned: pendingRows.length,
+      fixturesEvaluated: classicFixtures,
+      predictionsEvaluated: classicEvaluated
+    },
     historicalCatchUp: {
       pendingFixtureIds: sortedHistoricalIds.length,
       requestedFixtureIds: historicalSelected.length,
