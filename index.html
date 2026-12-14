@@ -495,6 +495,18 @@ body.locked header,body.locked main,body.locked nav{
 <!-- COUPON DU JOUR -->
 <section id="coupon"><h2>🎯 Coupon du jour</h2><div class="card"><p class="notice">Uniquement les analyses déjà enregistrées dans la base de données pour les matchs d’aujourd’hui qui n’ont pas encore commencé. Aucun fournisseur sportif ni calendrier externe n’est interrogé. Sans analyse ou sans preuves suffisantes, aucune sélection n’est proposée.</p><button id="coupon-refresh" onclick="loadCouponToday()">Actualiser le coupon</button><p id="coupon-date" class="small"></p><div id="coupon-list"><div class="loading">Chargement du coupon du jour...</div></div></div></section>
 
+<!-- SUIVI DES COUPONS ET DU LABORATOIRE -->
+<section id="coupon-performance">
+<h2>📈 Performances des coupons</h2>
+<div class="card">
+<p class="notice">Suivi permanent des sélections validées par le Coupon du jour et le Laboratoire. Les résultats sont contrôlés automatiquement toutes les 15 minutes après le coup d'envoi, à partir des scores Football-Data.org. Les sélections déjà enregistrées restent dans l'historique.</p>
+<button id="coupon-performance-refresh" onclick="loadCouponPerformance(true)">Actualiser et vérifier les résultats</button>
+<p id="coupon-performance-updated" class="small">Aucune actualisation effectuée.</p>
+<div id="coupon-performance-summary"><div class="loading">Chargement du bilan des coupons...</div></div>
+<div id="coupon-performance-groups"></div>
+</div>
+</section>
+
 <!-- PRONOSTICS -->
 <section id="predictions">
 <h2>📊 Pronostics automatiques</h2>
@@ -701,6 +713,7 @@ body.locked header,body.locked main,body.locked nav{
   <button data-target="home" class="active" onclick="show('home')"><span class="nav-icon">⌂</span><span>Accueil</span></button>
   <button data-target="matches" onclick="show('matches')"><span class="nav-icon">⚽</span><span>Matchs</span></button>
   <button data-target="coupon" onclick="show('coupon')"><span class="nav-icon">🎯</span><span>Coupon du jour</span></button>
+  <button data-target="coupon-performance" onclick="show('coupon-performance')"><span class="nav-icon">📈</span><span>Performances des coupons</span></button>
   <button data-target="live" onclick="show('live')"><span class="nav-icon">◉</span><span>Centre LIVE</span></button>
   <button data-target="analysis" onclick="show('analysis')"><span class="nav-icon">✦</span><span>Analyse</span></button>
   <button data-target="predictions" onclick="show('predictions')"><span class="nav-icon">▤</span><span>Pronostics</span></button>
@@ -814,6 +827,7 @@ function show(id) {
   if (id === "matches" && fixtures.length === 0) loadMatches();
   if (id === "analysis") loadAnalysisRecords();
   if (id === "coupon") loadCouponToday();
+  if (id === "coupon-performance") loadCouponPerformance(false);
   if (id === "live") loadLive();
 
   if (id === "settings") {
@@ -2367,6 +2381,71 @@ async function loadCouponToday(){
   }finally{
     if(button)button.disabled=false;
   }
+}
+function couponStatusLabel(status) {
+  return ({pending:"EN ATTENTE",won:"GAGNÉ",lost:"PERDU",void:"ANNULÉ",unavailable:"NON ÉVALUABLE"})[status] || String(status || "INCONNU").toUpperCase();
+}
+function couponSourceLabel(source) {
+  return source === "laboratoire" ? "Laboratoire" : "Coupon du jour";
+}
+function renderCouponPerformance(data) {
+  const summaryBox=document.getElementById("coupon-performance-summary");
+  const groupsBox=document.getElementById("coupon-performance-groups");
+  if(!summaryBox||!groupsBox)return;
+  summaryBox.replaceChildren();groupsBox.replaceChildren();
+  const p=data.summary||{};
+  const grid=document.createElement("div");grid.className="result-grid";
+  const accuracy=p.successPercent==null?"Non calculé":p.successPercent+"%";
+  [["Paris suivis",p.total||0],["Réussis",p.won||0],["Perdus",p.lost||0],["En attente",p.pending||0],["Taux de réussite",accuracy],["Matchs distincts",p.uniqueMatches||0]].forEach(([label,value])=>{
+    const item=document.createElement("div");item.className="result-item";
+    addText(item,"span",label,"small");addText(item,"strong",value);grid.appendChild(item);
+  });
+  summaryBox.appendChild(grid);
+  addText(summaryBox,"p","Taux de réussite = paris gagnés ÷ (gagnés + perdus). Les paris en attente et annulés ne sont pas inclus dans le calcul.","small");
+  if(data.settlement&&Array.isArray(data.settlement.results)&&data.settlement.results.length){
+    addText(summaryBox,"p","Dernière vérification : "+data.settlement.results.length+" rencontre(s) contrôlée(s) • "+data.settlement.picksPending+" sélection(s) encore en attente avant contrôle.","small");
+  }
+  const groups=Array.isArray(data.coupons)?data.coupons:[];
+  if(!groups.length){
+    addText(groupsBox,"p","Aucun coupon n'a encore été enregistré. Les nouvelles sélections seront suivies dès leur validation après activation du Worker.","notice");
+    return;
+  }
+  groups.forEach(group=>{
+    const card=document.createElement("div");card.className="card";
+    addText(card,"h3",couponSourceLabel(group.source)+" • "+group.date);
+    addText(card,"p",group.uniqueMatches+" match(s) • "+group.total+" pari(s) • "+couponStatusLabel(group.status),"success");
+    addText(card,"p","Cote cumulée théorique : "+(group.oddsMultiplier==null?"non calculable":"×"+Number(group.oddsMultiplier).toFixed(2)),"notice");
+    addText(card,"p","Réussis : "+group.won+" • Perdus : "+group.lost+" • En attente : "+group.pending+
+      " • Taux : "+(group.successPercent==null?"non calculé":group.successPercent+"%"),"small");
+    addText(card,"p","La cote cumulée est le produit mathématique des cotes individuelles si toutes les sélections étaient combinées. Ce n'est pas une cote de bookmaker ni la preuve qu'un pari combiné a été placé.","small");
+    (group.entries||[]).sort((a,b)=>String(a.kickoff).localeCompare(String(b.kickoff))).forEach(pick=>{
+      const row=document.createElement("article");row.className="prediction";
+      addText(row,"strong",(pick.home||"Domicile")+" — "+(pick.away||"Extérieur"));
+      addText(row,"p",pick.label||((pick.market||"Marché")+" — "+(pick.selection||"Sélection")),"notice");
+      addText(row,"p","Cote validée : "+Number(pick.odds).toFixed(2)+" • "+(pick.bookmaker||"Bookmaker inconnu"),"small");
+      addText(row,"p","Coup d'envoi : "+formatDate(pick.kickoff),"small");
+      addText(row,"p","Statut : "+couponStatusLabel(pick.status)+(pick.score?" • Score : "+pick.score:""),pick.status==="won"?"success":pick.status==="lost"?"error":"notice");
+      if(pick.status==="pending")addText(row,"p","Le match n'a pas encore été confirmé comme terminé. Il reste en attente.","small");
+      if(pick.resultSource)addText(row,"p","Résultat vérifié par : "+pick.resultSource,"small");
+      card.appendChild(row);
+    });
+    groupsBox.appendChild(card);
+  });
+}
+async function loadCouponPerformance(force) {
+  const button=document.getElementById("coupon-performance-refresh");
+  const updated=document.getElementById("coupon-performance-updated");
+  const summary=document.getElementById("coupon-performance-summary");
+  if(button&&force)button.disabled=true;
+  if(summary)summary.textContent="Synchronisation des coupons et vérification des résultats officiels...";
+  try{
+    const data=await api(force?"/api/coupon-performance/refresh":"/api/coupon-performance",force?{method:"POST",body:"{}"}:{});
+    renderCouponPerformance(data);
+    if(updated)updated.textContent="Mis à jour le "+new Date().toLocaleString("fr-FR")+
+      " • contrôle automatique des matchs toutes les 15 minutes.";
+  }catch(error){
+    if(summary)summary.textContent="Impossible de charger les performances : "+error.message;
+  }finally{if(button&&force)button.disabled=false;}
 }
 async function runDeepAnalysis(row,output){
   if(!row||!output)return;
