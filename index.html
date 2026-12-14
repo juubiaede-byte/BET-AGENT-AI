@@ -2396,7 +2396,7 @@ function renderCouponPerformance(data) {
   const p=data.summary||{};
   const grid=document.createElement("div");grid.className="result-grid";
   const accuracy=p.successPercent==null?"Non calculé":p.successPercent+"%";
-  [["Paris suivis",p.total||0],["Réussis",p.won||0],["Perdus",p.lost||0],["En attente",p.pending||0],["Taux de réussite",accuracy],["Matchs distincts",p.uniqueMatches||0]].forEach(([label,value])=>{
+  [["Paris suivis",p.total||0],["Réussis",p.won||0],["Perdus",p.lost||0],["En attente",p.pending||0],["Annulés",p.void||0],["Non évaluables",p.unavailable||0],["Taux de réussite",accuracy],["Matchs distincts",p.uniqueMatches||0]].forEach(([label,value])=>{
     const item=document.createElement("div");item.className="result-item";
     addText(item,"span",label,"small");addText(item,"strong",value);grid.appendChild(item);
   });
