@@ -2306,28 +2306,51 @@ async function loadCouponToday(){
         return Number.isFinite(kickoff.getTime())&&kickoff.getTime()>now.getTime()&&localDateKey(kickoff)===today;
       })
       .sort((a,b)=>new Date(a.match_start)-new Date(b.match_start));
+
+    // Toutes les propositions sont filtrées individuellement, jamais la seule
+    // décision principale. Une cote doit provenir d'au moins une vraie ligne bookmaker.
+    const eligibleMatches=rows.map(row=>{
+      const analysis=row.analysis||{};
+      const candidates=Array.isArray(analysis.marketCandidates)?analysis.marketCandidates:[];
+      const propositions=candidates.filter(item=>{
+        const probability=Number(item.probability);
+        const odds=Number(item.odds);
+        const hasRealQuote=Array.isArray(item.bookmakerQuotes)
+          ? item.bookmakerQuotes.length>0
+          : Boolean(item.bookmaker&&item.source&&item.observedAt);
+        return Number.isFinite(probability)&&probability>70&&
+          Number.isFinite(odds)&&odds>=1.30&&odds<=1000&&hasRealQuote;
+      }).sort((a,b)=>Number(b.probability)-Number(a.probability));
+      return {row,propositions};
+    }).filter(item=>item.propositions.length>0);
+
     container.replaceChildren();
-    if(!rows.length){
-      addText(container,"p","Aucune analyse déjà enregistrée pour un match d'aujourd'hui dont le coup d'envoi n'a pas encore eu lieu. Le Coupon ne va pas chercher de nouveaux matchs.","notice");
+    const propositionCount=eligibleMatches.reduce((sum,item)=>sum+item.propositions.length,0);
+    if(!eligibleMatches.length){
+      addText(container,"p","Aucune proposition ne respecte simultanément les deux conditions : probabilité strictement supérieure à 70 % et cote réelle d’au moins 1,30. Les analyses restent conservées dans l’historique.", "notice");
       return;
     }
-    addText(container,"p",rows.length+" match(s) analysé(s), pas encore commencé(s). Données issues uniquement de la base de données.","small");
-    rows.forEach(row=>{
+    addText(container,eligibleMatches.length+" match(s) admissible(s) • "+propositionCount+" proposition(s) retenue(s). Filtre : probabilité > 70 % et cote réelle ≥ 1,30. Données issues uniquement des analyses enregistrées.","small");
+    eligibleMatches.forEach(({row,propositions})=>{
       const card=document.createElement("div");
       card.className="card";
-      const analysis=row.analysis||{};
-      const decision=analysis.decision||{};
-      const probs=analysis.marketProbabilities||analysis.probabilities||{};
       addText(card,"h3",(row.home_team||"Domicile")+" — "+(row.away_team||"Extérieur"));
       addText(card,"p",formatDate(row.match_start),"small");
-      if(decision.status==="recommended"&&decision.recommendation){
-        const pick=decision.recommendation;
-        addText(card,"p","Décision principale : "+(pick.label||pick.market+" — "+pick.selection),"success");
-        addText(card,"p","Probabilité estimée : "+pick.probability+"% • cote "+pick.odds+" • "+(pick.bookmaker||"Bookmaker inconnu")+" • Confiance : "+(decision.confidence||"non évaluée"),"notice");
-      }else{
-        addText(card,"p","Aucune sélection validée : les preuves ou l'échantillon ne suffisent pas. Aucune recommandation n'est proposée.","notice");
-      }
-
+      addText(card,"p",propositions.length+" proposition(s) admissible(s)","success");
+      propositions.forEach(item=>{
+        const block=document.createElement("div");
+        block.className="prediction";
+        addText(block,"p",item.label||((item.market||"Marché")+" — "+(item.selection||"Sélection")),"success");
+        addText(block,"p","Probabilité estimée indépendante : "+Number(item.probability).toFixed(1)+" % • Cote : "+Number(item.odds).toFixed(2),"notice");
+        const quotes=Array.isArray(item.bookmakerQuotes)?item.bookmakerQuotes:[];
+        const bookies=[...new Set(quotes.map(q=>q.bookmaker).filter(Boolean))];
+        addText(block,"p","Bookmaker(s) : "+(bookies.length?bookies.join(", "):(item.bookmaker||"Non précisé")),"small");
+        addText(block,"p","Source : "+(item.source||"Non précisée")+(item.observedAt?" • relevée le "+formatDate(item.observedAt):""),"small");
+        if(quotes.length>1){
+          addText(block,"p","Autres cotes disponibles : "+quotes.map(q=>(q.bookmaker||"Bookmaker")+" "+Number(q.odds).toFixed(2)).join(" • "),"small");
+        }
+        card.appendChild(block);
+      });
       if(row.created_at)addText(card,"p","Analyse enregistrée : "+formatDate(row.created_at),"small");
       container.appendChild(card);
     });
