@@ -105,9 +105,9 @@ async function syncCouponPicks(now = Date.now()) {
       if (pick) newPicks.push(pick);
     }
   }
-  const couponKeys = new Set(coupon.map(item=>normalizePick(item,"coupon_du_jour",createdAtNow)?.cacheKey).filter(Boolean));
-  const added = await insertMissingPicks(newPicks,existingKeys);
-  const couponAdded = newPicks.filter(p=>p.source==="coupon_du_jour"&&!existingKeys.has(p.cacheKey)).length;
+  const uniqueNewPicks = [...new Map(newPicks.map(pick=>[pick.cacheKey,pick])).values()];
+  const added = await insertMissingPicks(uniqueNewPicks,existingKeys);
+  const couponAdded = uniqueNewPicks.filter(p=>p.source==="coupon_du_jour"&&!existingKeys.has(p.cacheKey)).length;
   const laboratoryAdded = added-couponAdded;
   return {couponCandidates:coupon.length,couponNew:couponAdded,laboratoryNew:laboratoryAdded,date};
 }
