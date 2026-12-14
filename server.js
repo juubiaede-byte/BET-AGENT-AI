@@ -2748,7 +2748,7 @@ async function runDailyFootballOperations() {
     }
   }
 
-  // Lecture paginée de tous les pronostics classiques en attente, sans plafond artificiel de matchs.
+  // Lecture paginée des pronostics classiques en attente.
   let classicEvaluated = 0, classicFixtures = 0;
   const pendingRows = [];
   for (let offset = 0; offset < 10000; offset += 1000) {
@@ -2758,6 +2758,59 @@ async function runDailyFootballOperations() {
     pendingRows.push(...safeArray(page));
     if (!page || page.length < 1000) break;
   }
+
+  // Rattrapage historique progressif : l'API accepte une liste d'identifiants de matchs.
+  // Le curseur persistant répartit les anciennes rencontres sur plusieurs cycles quotidiens.
+  const historicalCutoff = Date.parse(dateFrom + "T00:00:00Z");
+  const couponModule = require("./coupon-performance");
+  const historicalFixtureIds = new Set();
+  for (const row of pendingRows) {
+    const fixtureId = String(row.fixture_id || "");
+    const kickoff = Date.parse(row.match_start || "");
+    const matchId = getFootballDataId(fixtureId);
+    if (matchId && Number.isFinite(kickoff) && kickoff < historicalCutoff) historicalFixtureIds.add(matchId);
+  }
+  const couponPendingIds = await couponModule.getPendingCouponFixtureIds(now);
+  for (const fixtureId of couponPendingIds) {
+    const matchId = getFootballDataId(fixtureId);
+    if (matchId) historicalFixtureIds.add(matchId);
+  }
+
+  const historicalCursor = await getCache("BET_HISTORICAL_MATCH_CURSOR") || {};
+  const sortedHistoricalIds = [...historicalFixtureIds].sort((a, b) => Number(a) - Number(b));
+  let historicalQueue = sortedHistoricalIds.filter(id => Number(id) > Number(historicalCursor.lastId || 0));
+  if (!historicalQueue.length) historicalQueue = sortedHistoricalIds;
+  const historicalBatchSize = 20;
+  const historicalMaxBatches = 2;
+  const historicalSelected = historicalQueue.slice(0, historicalBatchSize * historicalMaxBatches);
+  let historicalMatchesFetched = 0;
+  let historicalBatchesFetched = 0;
+  for (let offset = 0; offset < historicalSelected.length; offset += historicalBatchSize) {
+    const batch = historicalSelected.slice(offset, offset + historicalBatchSize);
+    try {
+      const historicalResult = await footballDataFetch("matches?ids=" + batch.join(","), 30 * 60 * 1000);
+      for (const match of safeArray(historicalResult.data.matches)) {
+        if (!match.id) continue;
+        const status = String(match.status || "").toUpperCase();
+        if (["FINISHED", "CANCELLED", "POSTPONED"].includes(status)) {
+          settledMatches.set("football-data:" + String(match.id), match);
+          historicalMatchesFetched++;
+        }
+      }
+      historicalBatchesFetched++;
+    } catch (error) {
+      catalogueWarning = (catalogueWarning ? catalogueWarning + " " : "") +
+        "Rattrapage historique : " + String(error.message || error).slice(0, 140);
+      break;
+    }
+  }
+  if (historicalSelected.length) {
+    await setCache("BET_HISTORICAL_MATCH_CURSOR", "BET_AGENT_AI_HISTORICAL_CURSOR", {
+      lastId: historicalSelected[historicalSelected.length - 1],
+      updatedAt: new Date(now).toISOString()
+    }, 365 * 24 * 60 * 60 * 1000);
+  }
+
   const grouped = new Map();
   for (const row of pendingRows) {
     const match = settledMatches.get(String(row.fixture_id || ""));
@@ -2804,12 +2857,19 @@ async function runDailyFootballOperations() {
   for (const [fixtureId, match] of settledMatches) {
     matchesById[fixtureId.slice("football-data:".length)] = match;
   }
-  const coupon = await require("./coupon-performance").runScheduledCouponPerformance({ matchesById, now });
+  const coupon = await couponModule.runScheduledCouponPerformance({ matchesById, now });
   return {
     status: "completed", timezone: "Africa/Algiers",
     resultsWindow: { dateFrom, dateTo, providerMatches: allMatches.length, resultsAvailable: settledMatches.size },
     calendar: { date: localDate, upcomingStored: upcoming.length, cacheKey: "BET_DAILY_FIXTURE_CALENDAR" },
     classicPredictions: { fixturesEvaluated: classicFixtures, predictionsEvaluated: classicEvaluated },
+    historicalCatchUp: {
+      pendingFixtureIds: sortedHistoricalIds.length,
+      requestedFixtureIds: historicalSelected.length,
+      batchesFetched: historicalBatchesFetched,
+      settledMatchesFetched: historicalMatchesFetched,
+      nextCursor: historicalSelected.length ? historicalSelected[historicalSelected.length - 1] : (historicalCursor.lastId || null)
+    },
     coupon, catalogueWarning
   };
 }
