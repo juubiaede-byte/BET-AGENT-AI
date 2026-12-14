@@ -1,5 +1,6 @@
 "use strict";
 const crypto = require("crypto");
+const { buildLearningProfile, sanitizeImprovementProposals } = require("./laboratory-learning-engine");
 const PROVIDER = "LABORATORY_INTELLIGENCE";
 const PERMANENT_EXPIRY = "9999-12-31T23:59:59.999Z";
 const PAGE_SIZE = 1000, MAX_ROWS = 5000, MAX_AI_MATCHES = 80, MAX_AI_CANDIDATES = 240, MAX_AI_PROMPT_CHARS = 28000;
@@ -134,8 +135,10 @@ async function askLaboratoryAI(payload) {
     "Examine les dépendances entre marchés d'un même match. Écarte les sélections fortement corrélées ou explique pourquoi elles restent indépendantes.",
     "Vise 10 sélections si les preuves le permettent, mais ne force jamais un quota. La qualité et la traçabilité priment sur le nombre.",
     "Analyse les résultats historiques comme indicateurs descriptifs seulement. Signale les petits échantillons, les biais possibles et toute absence de calibration suffisante.",
+    "Utilise learningProfile pour repérer les marchés mal calibrés et les erreurs récurrentes. Propose au maximum 5 améliorations concrètes avec problème, hypothèse, protocole de test hors ligne, métrique cible et risque.",
+    "Tu ne peux jamais modifier directement les règles en production, les probabilités, les pronostics enregistrés, les seuils de sélection ou le code. Toutes les améliorations restent des propositions à tester et nécessitent validation humaine avant application.",
     "Produis une synthèse exploitable pour le rapport Telegram : conclusions, raisons précises de sélection et de rejet, niveau de risque, avertissements et couverture réellement examinée.",
-    "Retourne uniquement un objet JSON valide avec : summary (string), selected (array of {id,reason,risk}), rejected (array of {id,reason}), warnings (array of strings), coverageNote (string). Aucun identifiant hors eligibleCandidates."
+    "Retourne uniquement un objet JSON valide avec : summary (string), selected (array of {id,reason,risk}), rejected (array of {id,reason}), warnings (array of strings), coverageNote (string), improvementProposals (array of {title,problem,hypothesis,testPlan,targetMetric,risk}). Aucun identifiant hors eligibleCandidates."
   ].join(" ");
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 55000);
   try {
@@ -146,7 +149,7 @@ async function askLaboratoryAI(payload) {
         thinking:{type:"enabled"}, response_format:{type:"json_object"},
         messages:[
           {role:"system",content:system},
-          {role:"user",content:"Effectue l'audit complet du lot fourni. Vérifie la couverture, challenge les candidats et retourne le JSON demandé. Données : "+JSON.stringify(payload)}
+          {role:"user",content:"Effectue un audit complet, étudie le profil d apprentissage, identifie les faiblesses et propose des améliorations testables. Vérifie la couverture et retourne le JSON demandé. Données : "+JSON.stringify(payload)}
         ]
       }),
       signal:controller.signal
@@ -169,6 +172,7 @@ async function askLaboratoryAI(payload) {
       summary:clean(parsed.summary,1600), selected:uniqueSelected, selectedIds,
       rejected:safeArray(parsed.rejected).slice(0,80).map(x=>({id:clean(x&&x.id,40),reason:clean(x&&x.reason,260)})),
       warnings:safeArray(parsed.warnings).slice(0,12).map(x=>clean(x,260)),
+      improvementProposals:sanitizeImprovementProposals(parsed.improvementProposals),
       coverageNote:clean(parsed.coverageNote,500),
       usage:data.usage?{promptTokens:number(data.usage.prompt_tokens),completionTokens:number(data.usage.completion_tokens),totalTokens:number(data.usage.total_tokens)}:null
     };
@@ -195,6 +199,11 @@ async function persistReport(report) {
   await dbRequest("api_cache?on_conflict=cache_key",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},
     body:JSON.stringify({cache_key:"LABORATORY_INTELLIGENCE:"+report.id,provider:PROVIDER,data:report,created_at:report.generatedAt,expires_at:PERMANENT_EXPIRY})});
 }
+async function persistLearningMemory(profile, proposals, generatedAt) {
+  await dbRequest("api_cache?on_conflict=cache_key",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
+    body:JSON.stringify({cache_key:"LABORATORY_LEARNING_MEMORY",provider:"LABORATORY_LEARNING_MEMORY",
+      data:{...profile,lastProposals:sanitizeImprovementProposals(proposals)},created_at:generatedAt,expires_at:PERMANENT_EXPIRY})});
+}
 function buildReportText(report) {
   const lines=["BET AGENT AI — RAPPORT DU LABORATOIRE","Date : "+new Date(report.generatedAt).toLocaleString("fr-FR",{timeZone:"Africa/Algiers"}),
     "Matchs archivés : "+report.coverage.analysesLoaded+" | À venir : "+report.coverage.upcomingMatches,
@@ -211,6 +220,12 @@ function buildReportText(report) {
   if(report.coupon.length) report.coupon.forEach((p,i)=>lines.push((i+1)+". "+p.home+" – "+p.away+" | "+p.label+" | "+p.probability+"% | cote "+p.odds+" ("+p.bookmaker+")"));
   else lines.push("Aucune proposition ne passe les deux seuils.");
   if(report.ai.summary) lines.push("","SYNTHÈSE IA",report.ai.summary);
+  if(report.learning) {
+    lines.push("","APPRENTISSAGE CONTINU", "Pronostics réglés examinés : "+report.learning.profile.totalSettled+
+      " | Réussite historique : "+(report.learning.profile.overallHitRatePercent==null?"non calculée":report.learning.profile.overallHitRatePercent+"%"));
+    for(const finding of safeArray(report.learning.profile.findings).slice(0,4)) lines.push("• "+finding.segment+" : "+finding.observation);
+    for(const proposal of safeArray(report.learning.proposals).slice(0,3)) lines.push("• Piste à tester : "+proposal.title+" — "+proposal.hypothesis);
+  }
   if(report.ai.warnings.length) lines.push("","VIGILANCE",...report.ai.warnings.map(x=>"• "+x));
   return lines.join("\n");
 }
@@ -238,6 +253,9 @@ async function runLaboratoryCycle(options={}) {
     ]);
     const now=Date.now(), upcoming=analyses.filter(row=>{const t=Date.parse(row.match_start||"");return Number.isFinite(t)&&t>now;});
     const candidates=buildCandidates(analyses,now), history=evaluateHistory(predictions), coupon=buildCoupon(analyses,now);
+    const memoryRows=await dbRequest("api_cache?cache_key=eq.LABORATORY_LEARNING_MEMORY&select=data&limit=1");
+    const previousLearning=safeObject(memoryRows[0]&&memoryRows[0].data);
+    const learningProfile=buildLearningProfile(predictions,previousLearning);
     const predictionGroups = new Map();
     for (const item of predictions) {
       const key = clean(item.fixture_id,160);
@@ -261,7 +279,7 @@ async function runLaboratoryCycle(options={}) {
     const eligibleCandidates=candidates.slice(0,MAX_AI_CANDIDATES);
     const candidatePayload=eligibleCandidates.map(({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts})=>({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts}));
     const aiPayload={generatedAt:new Date(now).toISOString(),coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,predictionsLoaded:predictions.length},
-      history,historicalMatchReviews,upcomingMatches:compactMatches,eligibleCandidates:candidatePayload};
+      history,learningProfile,historicalMatchReviews,upcomingMatches:compactMatches,eligibleCandidates:candidatePayload};
     while(JSON.stringify(aiPayload).length>MAX_AI_PROMPT_CHARS&&aiPayload.eligibleCandidates.length)aiPayload.eligibleCandidates.pop();
     while(JSON.stringify(aiPayload).length>MAX_AI_PROMPT_CHARS&&aiPayload.historicalMatchReviews.length)aiPayload.historicalMatchReviews.pop();
     while(JSON.stringify(aiPayload).length>MAX_AI_PROMPT_CHARS&&aiPayload.upcomingMatches.length)aiPayload.upcomingMatches.pop();
@@ -278,12 +296,14 @@ async function runLaboratoryCycle(options={}) {
     for(const id of safeArray(ai.selectedIds)){const c=allowed.get(String(id));if(!c)continue;const note=notes.get(String(id))||{};selected.push({...c,aiReason:clean(note.reason,500),aiRisk:clean(note.risk,400)});}
     const report={id:hash({generatedAt:new Date(now).toISOString(),analyses:analyses.length,predictions:predictions.length}),
       generatedAt:new Date(now).toISOString(),status:ai.status==="completed"?"completed":"partial",
+      learning:{profile:learningProfile,proposals:sanitizeImprovementProposals(ai.improvementProposals)},
       coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,upcomingMatchesIncludedForAI:aiPayload.coverage.upcomingMatchesIncludedForAI,
         predictionsLoaded:predictions.length,candidatesWithVerifiedOdds:candidates.length,candidatesIncludedForAI:aiPayload.coverage.eligibleCandidatesIncludedForAI,
         omittedMatches:aiPayload.coverage.omittedMatches,omittedCandidates:aiPayload.coverage.omittedCandidates},
       history,ai,selections:selected,coupon,telegram:{status:"not_requested"}};
     if(options.sendTelegram){try{report.telegram=await sendTelegram(report);}catch(error){report.telegram={status:"error",reason:clean(error.message,260)};}}
     await persistReport(report);
+    await persistLearningMemory(learningProfile,ai.improvementProposals,report.generatedAt);
     return report;
   }finally{cycleRunning=false;}
 }
