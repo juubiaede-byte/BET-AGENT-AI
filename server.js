@@ -2768,12 +2768,13 @@ async function runDailyFootballOperations() {
     const fixtureId = String(row.fixture_id || "");
     const kickoff = Date.parse(row.match_start || "");
     const matchId = getFootballDataId(fixtureId);
-    if (matchId && Number.isFinite(kickoff) && kickoff < historicalCutoff) historicalFixtureIds.add(matchId);
+    if (matchId && Number.isFinite(kickoff) && kickoff < historicalCutoff &&
+        !settledMatches.has("football-data:" + matchId)) historicalFixtureIds.add(matchId);
   }
   const couponPendingIds = await couponModule.getPendingCouponFixtureIds(now);
   for (const fixtureId of couponPendingIds) {
     const matchId = getFootballDataId(fixtureId);
-    if (matchId) historicalFixtureIds.add(matchId);
+    if (matchId && !settledMatches.has("football-data:" + matchId)) historicalFixtureIds.add(matchId);
   }
 
   const historicalCursor = await getCache("BET_HISTORICAL_MATCH_CURSOR") || {};
@@ -2785,6 +2786,7 @@ async function runDailyFootballOperations() {
   const historicalSelected = historicalQueue.slice(0, historicalBatchSize * historicalMaxBatches);
   let historicalMatchesFetched = 0;
   let historicalBatchesFetched = 0;
+  let historicalLastProcessedId = historicalCursor.lastId || null;
   for (let offset = 0; offset < historicalSelected.length; offset += historicalBatchSize) {
     const batch = historicalSelected.slice(offset, offset + historicalBatchSize);
     try {
@@ -2798,15 +2800,16 @@ async function runDailyFootballOperations() {
         }
       }
       historicalBatchesFetched++;
+      historicalLastProcessedId = batch[batch.length - 1];
     } catch (error) {
       catalogueWarning = (catalogueWarning ? catalogueWarning + " " : "") +
         "Rattrapage historique : " + String(error.message || error).slice(0, 140);
       break;
     }
   }
-  if (historicalSelected.length) {
+  if (historicalLastProcessedId && historicalLastProcessedId !== historicalCursor.lastId) {
     await setCache("BET_HISTORICAL_MATCH_CURSOR", "BET_AGENT_AI_HISTORICAL_CURSOR", {
-      lastId: historicalSelected[historicalSelected.length - 1],
+      lastId: historicalLastProcessedId,
       updatedAt: new Date(now).toISOString()
     }, 365 * 24 * 60 * 60 * 1000);
   }
@@ -2868,7 +2871,7 @@ async function runDailyFootballOperations() {
       requestedFixtureIds: historicalSelected.length,
       batchesFetched: historicalBatchesFetched,
       settledMatchesFetched: historicalMatchesFetched,
-      nextCursor: historicalSelected.length ? historicalSelected[historicalSelected.length - 1] : (historicalCursor.lastId || null)
+      nextCursor: historicalLastProcessedId
     },
     coupon, catalogueWarning
   };
