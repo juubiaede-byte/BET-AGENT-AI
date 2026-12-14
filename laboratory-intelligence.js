@@ -59,7 +59,7 @@ function buildCandidates(analyses, now = Date.now()) {
     for (const candidate of safeArray(analysis.marketCandidates)) {
       const probability = number(candidate && candidate.probability), odds = number(candidate && (candidate.bestOdds || candidate.odds));
       if (!candidate || candidate.primaryEligible === false || probability === null || probability <= 0 || probability >= 100) continue;
-      if (odds === null || odds < MIN_LAB_ODDS || odds > 1000) continue;
+      if (odds === null || odds <= MIN_LAB_ODDS || odds > 1000) continue;
       const quotes = quoteEvidence(candidate, analysis, now);
       if (!quotes.length) continue;
       const best = quotes.reduce((a,b) => b.odds > a.odds ? b : a), actualOdds = best.odds;
@@ -124,11 +124,11 @@ async function askLaboratoryAI(payload) {
     "Les probabilités sont calculées par le moteur statistique indépendant : ne les invente jamais, ne les modifie pas et ne les recalcule pas à partir des cotes.",
     "Tu ne peux sélectionner que des identifiants présents dans eligibleCandidates. N'invente aucun match, marché, bookmaker, cote, source ou statistique.",
     "Une cote est exploitable uniquement si son bookmaker, sa source et son horodatage sont fournis.",
-    "Privilégie les propositions à cote >= 1.80 avec espérance mathématique positive ; vérifie aussi échantillons, conflits fournisseurs, fraîcheur, contexte et performances historiques par marché.",
+    "Privilégie les propositions à cote strictement supérieure à 1.80 avec espérance mathématique positive ; vérifie aussi échantillons, conflits fournisseurs, fraîcheur, contexte et performances historiques par marché.",
     "Évite plusieurs propositions fortement corrélées sur le même match.",
     "Vise 10 sélections si les preuves le permettent, mais ne force jamais un quota : renvoie moins ou aucune si les preuves sont faibles.",
     "Les performances historiques sont descriptives et ne garantissent pas les prochains résultats. Signale les limites et données manquantes.",
-    "Retourne uniquement du JSON avec : summary (string), selectedIds (array of strings), rejected (array of {id,reason}), warnings (array of strings), coverageNote (string)."
+    "Retourne uniquement du JSON avec : summary (string), selected (array of {id,reason,risk}), rejected (array of {id,reason}), warnings (array of strings), coverageNote (string)."
   ].join(" ");
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 35000);
   try {
@@ -144,8 +144,9 @@ async function askLaboratoryAI(payload) {
     const content = data.choices?.[0]?.message?.content;
     if (!content) throw new Error("Réponse IA vide.");
     const parsed = parseJson(content);
-    return { status:"completed", model:"openai/gpt-oss-120b", summary:clean(parsed.summary,1600),
-      selectedIds:safeArray(parsed.selectedIds).map(String).slice(0,20),
+    const selected = safeArray(parsed.selected).slice(0,20).map(x=>({id:clean(x&&x.id,40),reason:clean(x&&x.reason,500),risk:clean(x&&x.risk,400)}));
+    const selectedIds = selected.length ? selected.map(x=>x.id) : safeArray(parsed.selectedIds).map(String).slice(0,20);
+    return { status:"completed", model:"openai/gpt-oss-120b", summary:clean(parsed.summary,1600), selected, selectedIds,
       rejected:safeArray(parsed.rejected).slice(0,80).map(x=>({id:clean(x&&x.id,40),reason:clean(x&&x.reason,260)})),
       warnings:safeArray(parsed.warnings).slice(0,12).map(x=>clean(x,260)), coverageNote:clean(parsed.coverageNote,500) };
   } finally { clearTimeout(timer); }
@@ -175,7 +176,7 @@ function buildReportText(report) {
   const lines=["BET AGENT AI — RAPPORT DU LABORATOIRE","Date : "+new Date(report.generatedAt).toLocaleString("fr-FR",{timeZone:"Africa/Algiers"}),
     "Matchs archivés : "+report.coverage.analysesLoaded+" | À venir : "+report.coverage.upcomingMatches,
     "Pronostics réglés : "+report.history.settled+" | Réussite historique : "+(report.history.hitRatePercent==null?"non calculée":report.history.hitRatePercent+"%"),
-    "IA : "+report.ai.status+(report.ai.model?" ("+report.ai.model+")":""),"","SÉLECTIONS DU LABORATOIRE — COTES ≥ 1,80"];
+    "IA : "+report.ai.status+(report.ai.model?" ("+report.ai.model+")":""),"","SÉLECTIONS DU LABORATOIRE — COTES > 1,80"];
   if(report.selections.length) report.selections.forEach((p,i)=>{
     lines.push((i+1)+". "+p.home+" – "+p.away+" | "+p.label);
     lines.push("Probabilité modèle : "+p.probability+"% | Cote : "+p.odds+" | "+p.bookmaker+" | EV : "+p.expectedReturnPercent+"%");
@@ -212,6 +213,18 @@ async function runLaboratoryCycle(options={}) {
     ]);
     const now=Date.now(), upcoming=analyses.filter(row=>{const t=Date.parse(row.match_start||"");return Number.isFinite(t)&&t>now;});
     const candidates=buildCandidates(analyses,now), history=evaluateHistory(predictions), coupon=buildCoupon(analyses,now);
+    const predictionGroups = new Map();
+    for (const item of predictions) {
+      const key = clean(item.fixture_id,160);
+      if (!predictionGroups.has(key)) predictionGroups.set(key, []);
+      predictionGroups.get(key).push({market:clean(item.market,80),selection:clean(item.selection,80),probability:number(item.probability),status:clean(item.status,30),actualSelection:clean(item.actual_selection,80)});
+    }
+    const historicalMatchReviews = analyses.filter(row => { const t=Date.parse(row.match_start||""); return Number.isFinite(t)&&t<=now; })
+      .sort((a,b)=>Date.parse(b.match_start)-Date.parse(a.match_start)).slice(0,40).map(row=>({
+        fixtureId:clean(row.fixture_id,160),home:clean(row.home_team,100),away:clean(row.away_team,100),kickoff:row.match_start,
+        probabilities:safeObject(row.analysis).probabilities||null,
+        savedPredictions:safeArray(predictionGroups.get(clean(row.fixture_id,160))).slice(0,30)
+      }));
     const compactMatches=upcoming.slice(0,MAX_AI_MATCHES).map(row=>{
       const a=safeObject(row.analysis),d=safeObject(a.data),q=safeObject(a.dataQuality);
       return {fixtureId:clean(row.fixture_id,160),home:clean(row.home_team,100),away:clean(row.away_team,100),kickoff:row.match_start,
@@ -224,10 +237,11 @@ async function runLaboratoryCycle(options={}) {
     let ai;
     try{ai=await askLaboratoryAI({generatedAt:new Date(now).toISOString(),coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,
       upcomingMatchesIncludedForAI:compactMatches.length,eligibleCandidates:candidates.length,eligibleCandidatesIncludedForAI:eligibleCandidates.length,predictionsLoaded:predictions.length},
-      history,upcomingMatches:compactMatches,eligibleCandidates:eligibleCandidates.map(({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts})=>({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts}))});}
+      history,historicalMatchReviews,upcomingMatches:compactMatches,eligibleCandidates:eligibleCandidates.map(({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts})=>({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts}))});}
     catch(error){ai={status:"error",reason:clean(error.message,300),selectedIds:[],summary:"L'IA n'a pas pu terminer sa réanalyse.",rejected:[],warnings:[clean(error.message,260)]};}
     const allowed=new Map(eligibleCandidates.map(x=>[x.id,x])), selected=[],usedFixtures=new Set();
-    for(const id of safeArray(ai.selectedIds)){const c=allowed.get(String(id));if(!c||usedFixtures.has(c.fixtureId))continue;selected.push(c);usedFixtures.add(c.fixtureId);}
+    const notes = new Map(safeArray(ai.selected).map(x=>[String(x.id),x]));
+    for(const id of safeArray(ai.selectedIds)){const c=allowed.get(String(id));if(!c||usedFixtures.has(c.fixtureId))continue;const note=notes.get(String(id))||{};selected.push({...c,aiReason:clean(note.reason,500),aiRisk:clean(note.risk,400)});usedFixtures.add(c.fixtureId);}
     const report={id:hash({generatedAt:new Date(now).toISOString(),analyses:analyses.length,predictions:predictions.length}),
       generatedAt:new Date(now).toISOString(),status:ai.status==="completed"?"completed":"partial",
       coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,upcomingMatchesIncludedForAI:compactMatches.length,
@@ -245,7 +259,7 @@ function registerLaboratoryIntelligence(app) {
     try{const rows=await dbRequest("api_cache?provider=eq."+PROVIDER+"&select=data,created_at&order=created_at.desc&limit=1");
       res.json({status:cycleRunning?"running":"ready",aiConfigured:Boolean(process.env.GROQ_API_KEY),
         telegramConfigured:Boolean(process.env.TELEGRAM_BOT_TOKEN&&process.env.TELEGRAM_CHAT_ID),telegramIntervalHours:2,
-        oddsMinimum:MIN_LAB_ODDS,targetSelections:10,latest:rows[0]?.data||null});
+        oddsMinimum:MIN_LAB_ODDS,oddsOperator:">",targetSelections:10,latest:rows[0]?.data||null});
     }catch(error){res.status(503).json({error:clean(error.message,260)});}
   });
   app.post("/api/laboratory/intelligence/run",async(req,res)=>{
