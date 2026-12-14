@@ -62,7 +62,7 @@ function buildTelegramPickText(pick) {
   const kickoff = new Date(pick.kickoff).toLocaleString("fr-FR", {
     timeZone:"Africa/Algiers", dateStyle:"short", timeStyle:"short"
   });
-  const probability = Number.isFinite(Number(pick.probability))
+  const probability = pick.probability != null && Number.isFinite(Number(pick.probability))
     ? Number(pick.probability).toFixed(1) + "%" : "Non communiquée";
   return [
     "⚽ BET AGENT AI — NOUVEAU PRONOSTIC VALIDÉ",
