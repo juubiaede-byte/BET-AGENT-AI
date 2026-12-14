@@ -149,10 +149,12 @@ function evaluatePick(pick, homeGoals, awayGoals) {
 }
 
 async function settleTrackedPicks(options = {}) {
-  const now = Number(options.now || Date.now()), maxFixtures = Math.max(1,Math.min(5,Number(options.maxFixtures)||MAX_FIXTURES_PER_CYCLE));
+  const now = Number(options.now || Date.now());
+  const matchesById = options.matchesById && typeof options.matchesById === "object" ? options.matchesById : null;
+  const maxFixtures = matchesById ? 10000 : Math.max(1,Math.min(20,Number(options.maxFixtures)||MAX_FIXTURES_PER_CYCLE));
   const ledger = await loadLedger();
   const pending = ledger.filter(item=>item.status==="pending" && Date.parse(item.kickoff)<=now &&
-    (!item.lastCheckedAt || now-Date.parse(item.lastCheckedAt)>=10*60*1000));
+    (matchesById || !item.lastCheckedAt || now-Date.parse(item.lastCheckedAt)>=10*60*1000));
   const grouped = new Map();
   for (const item of pending) {
     if (!grouped.has(item.fixtureId)) grouped.set(item.fixtureId,[]);
@@ -160,18 +162,26 @@ async function settleTrackedPicks(options = {}) {
   }
   const fixtureIds = [...grouped.entries()].sort((a,b)=>
     Math.min(...a[1].map(x=>Date.parse(x.kickoff)))-Math.min(...b[1].map(x=>Date.parse(x.kickoff)))
-  ).slice(0,maxFixtures).map(([fixtureId])=>fixtureId), results=[];
+  ).filter(([fixtureId]) => !matchesById || Boolean(matchesById[fixtureId.slice("football-data:".length)]))
+   .slice(0,maxFixtures).map(([fixtureId])=>fixtureId);
+  const results = [];
   const token = process.env.FOOTBALL_DATA_TOKEN || "";
-  if (!token) return {fixturesChecked:0,picksPending:pending.length,reason:"FOOTBALL_DATA_TOKEN absent; les sélections restent en attente.",results:[]};
+  if (!matchesById && !token) return {fixturesChecked:0,picksPending:pending.length,reason:"FOOTBALL_DATA_TOKEN absent; les sélections restent en attente.",results:[]};
 
   for (const fixtureId of fixtureIds) {
     const id = fixtureId.slice("football-data:".length);
     if (!/^\d+$/.test(id)) continue;
     try {
-      const response = await fetch("https://api.football-data.org/v4/matches/"+id,{headers:{"X-Auth-Token":token}});
-      const body = await response.json().catch(()=>({}));
-      if (!response.ok) throw new Error("Football-Data HTTP "+response.status);
-      const match = body.match || body;
+      let match;
+      if (matchesById) {
+        match = matchesById[id];
+      } else {
+        const response = await fetch("https://api.football-data.org/v4/matches/"+id,{headers:{"X-Auth-Token":token}});
+        const body = await response.json().catch(()=>({}));
+        if (!response.ok) throw new Error("Football-Data HTTP "+response.status);
+        match = body.match || body;
+      }
+      if (!match) continue;
       const status = String(match.status || "").toUpperCase();
       let nextStatus = null, homeGoals = null, awayGoals = null;
       if (status==="CANCELLED" || status==="POSTPONED") nextStatus="void";
@@ -186,8 +196,7 @@ async function settleTrackedPicks(options = {}) {
           const updated = {...item,status:resultStatus,score:homeGoals===null?null:homeGoals+"-"+awayGoals,
             resultSource:"Football-Data.org",resolvedAt:new Date(now).toISOString(),matchStatus:status};
           await dbRequest("api_cache?cache_key=eq."+encodeURIComponent(item.cacheKey),{
-            method:"PATCH",headers:{Prefer:"return=minimal"},
-            body:JSON.stringify({data:updated})
+            method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({data:updated})
           });
         }
         results.push({fixtureId,status:nextStatus,score:homeGoals===null?null:homeGoals+"-"+awayGoals,picks:grouped.get(fixtureId).length});
@@ -256,11 +265,19 @@ function registerCouponPerformance(app) {
   });
 }
 
-async function runScheduledCouponPerformance() {
-  const sync=await syncCouponPicks();
-  const settlement=await settleTrackedPicks();
+async function runScheduledCouponPerformance(options = {}) {
+  const sync=await syncCouponPicks(options.now || Date.now());
+  const settlement=await settleTrackedPicks({maxFixtures:20,matchesById:options.matchesById,now:options.now});
   return {status:"ok",sync,settlement};
 }
 
+async function getPendingCouponFixtureIds(now = Date.now()) {
+  const ledger = await loadLedger();
+  return [...new Set(ledger
+    .filter(item => item.status === "pending" && Date.parse(item.kickoff) <= now)
+    .map(item => String(item.fixtureId || ""))
+    .filter(id => /^football-data:\d+$/.test(id)))];
+}
+
 module.exports={registerCouponPerformance,runScheduledCouponPerformance,getCouponPerformance,
-  normalizePick,evaluatePick,summarizeLedger,syncCouponPicks,settleTrackedPicks};
+  normalizePick,evaluatePick,summarizeLedger,syncCouponPicks,settleTrackedPicks,getPendingCouponFixtureIds};
