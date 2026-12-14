@@ -39,6 +39,7 @@ function summarize(rows, keyName) {
 function buildLearningProfile(predictions, previous = null) {
   const settled = arr(predictions).filter(row => ["won", "lost"].includes(String(row.status || "").toLowerCase()));
   const won = settled.filter(row => String(row.status).toLowerCase() === "won").length;
+  const lost = settled.length - won;
   const overallHitRate = settled.length ? won / settled.length * 100 : null;
   const byMarket = summarize(settled, "market");
   const byProbabilityBand = summarize(settled.map(row => {
