@@ -10,7 +10,7 @@ const MAX_FIXTURES_PER_CYCLE = 2;
 
 function arr(value) { return Array.isArray(value) ? value : []; }
 function obj(value) { return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
-function clean(value, max = 200) { return String(value == null ? "" : value).replace(/\\s+/g, " ").trim().slice(0, max); }
+function clean(value, max = 200) { return String(value == null ? "" : value).replace(/\s+/g, " ").trim().slice(0, max); }
 function num(value) { const n = Number(value); return Number.isFinite(n) ? n : null; }
 function algeriaDate(value = Date.now()) {
   return new Intl.DateTimeFormat("en-CA", {timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
@@ -162,7 +162,7 @@ async function settleTrackedPicks(options = {}) {
 
   for (const fixtureId of fixtureIds) {
     const id = fixtureId.slice("football-data:".length);
-    if (!/^\\d+$/.test(id)) continue;
+    if (!/^\d+$/.test(id)) continue;
     try {
       const response = await fetch("https://api.football-data.org/v4/matches/"+id,{headers:{"X-Auth-Token":token}});
       const body = await response.json().catch(()=>({}));
