@@ -241,9 +241,9 @@ async function runLaboratoryCycle(options={}) {
       upcomingMatchesIncludedForAI:compactMatches.length,eligibleCandidates:candidates.length,eligibleCandidatesIncludedForAI:eligibleCandidates.length,predictionsLoaded:predictions.length},
       history,historicalMatchReviews,upcomingMatches:compactMatches,eligibleCandidates:eligibleCandidates.map(({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts})=>({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts}))});}
     catch(error){ai={status:"error",reason:clean(error.message,300),selectedIds:[],summary:"L'IA n'a pas pu terminer sa réanalyse.",rejected:[],warnings:[clean(error.message,260)]};}
-    const allowed=new Map(eligibleCandidates.map(x=>[x.id,x])), selected=[],usedFixtures=new Set();
+    const allowed=new Map(eligibleCandidates.map(x=>[x.id,x])), selected=[];
     const notes = new Map(safeArray(ai.selected).map(x=>[String(x.id),x]));
-    for(const id of safeArray(ai.selectedIds)){const c=allowed.get(String(id));if(!c||usedFixtures.has(c.fixtureId))continue;const note=notes.get(String(id))||{};selected.push({...c,aiReason:clean(note.reason,500),aiRisk:clean(note.risk,400)});usedFixtures.add(c.fixtureId);}
+    for(const id of safeArray(ai.selectedIds)){const c=allowed.get(String(id));if(!c)continue;const note=notes.get(String(id))||{};selected.push({...c,aiReason:clean(note.reason,500),aiRisk:clean(note.risk,400)});}
     const report={id:hash({generatedAt:new Date(now).toISOString(),analyses:analyses.length,predictions:predictions.length}),
       generatedAt:new Date(now).toISOString(),status:ai.status==="completed"?"completed":"partial",
       coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,upcomingMatchesIncludedForAI:compactMatches.length,
