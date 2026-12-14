@@ -43,6 +43,14 @@ test("le laboratoire ne retient que les cotes strictement >1,80 avec espérance 
   assert.equal(result[0].fixtureId, "football-data:100");
 });
 
+test("le suivi peut enregistrer après le coup d'envoi une sélection validée avant le match", () => {
+  const row=fixture(candidate(75,1.5),-1);
+  row.created_at=new Date(NOW-2*60*1000).toISOString();
+  const result=buildCoupon([row],NOW,{date:new Date(NOW).toISOString().slice(0,10),futureOnly:false,quoteNow:row.created_at});
+  assert.equal(result.length,1);
+  assert.equal(result[0].fixtureId,"football-data:100");
+});
+
 test("le Coupon du jour applique strictement probabilité >70% et cote >=1,30", () => {
   const rows = [
     fixture(candidate(70, 1.5)),
