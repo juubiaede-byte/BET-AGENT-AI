@@ -1317,7 +1317,7 @@ function changeAnalysisMode() {
 function extractCompetitions(data) {
   const output = [];
 
-  // Le backend 4.5 renvoie providers sous forme de tableau.
+  // Le backend 5.0 renvoie providers sous forme de tableau.
   const providers = Array.isArray(data.providers) ? data.providers : [];
 
   providers.forEach(provider => {
@@ -1592,7 +1592,7 @@ async function runAnalysis() {
     return;
   }
 
-  // Les noms des propriétés correspondent exactement au backend 4.5.
+  // Les noms des propriétés correspondent exactement au backend 5.0.
   const payload = {
     home: {
       name: names.home,
