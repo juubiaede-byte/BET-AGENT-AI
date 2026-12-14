@@ -57,12 +57,19 @@ function normalizePick(pick, source, createdAt) {
   };
 }
 
-async function upsertTrackedPick(pick) {
-  await dbRequest("api_cache?on_conflict=cache_key",{
-    method:"POST",
-    headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},
-    body:JSON.stringify({cache_key:pick.cacheKey,provider:PROVIDER,data:pick,created_at:pick.createdAt,expires_at:PERMANENT_EXPIRY})
-  });
+async function insertMissingPicks(picks, existingKeys) {
+  const missing = picks.filter(pick => !existingKeys.has(pick.cacheKey));
+  for (let start=0; start<missing.length; start+=100) {
+    const batch = missing.slice(start,start+100).map(pick=>({
+      cache_key:pick.cacheKey,provider:PROVIDER,data:pick,created_at:pick.createdAt,expires_at:PERMANENT_EXPIRY
+    }));
+    await dbRequest("api_cache?on_conflict=cache_key",{
+      method:"POST",
+      headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},
+      body:JSON.stringify(batch)
+    });
+  }
+  return missing.length;
 }
 
 async function loadLedger() {
@@ -81,22 +88,28 @@ async function syncCouponPicks(now = Date.now()) {
   const end = new Date(Date.parse(start)+24*60*60*1000).toISOString();
   const analyses = await dbRequest("match_analyses?select=fixture_id,home_team,away_team,match_start,analysis&match_start=gte."+encodeURIComponent(start)+"&match_start=lt."+encodeURIComponent(end)+"&order=match_start.asc&limit=1000");
   const coupon = buildCoupon(analyses,now);
-  let couponAdded = 0, laboratoryAdded = 0;
-
+  const existing = await loadLedger();
+  const existingKeys = new Set(existing.map(item=>item.cacheKey));
+  const newPicks = [];
+  const createdAtNow = new Date(now).toISOString();
   for (const item of coupon) {
-    const pick = normalizePick(item,"coupon_du_jour",new Date(now).toISOString());
-    if (pick) { await upsertTrackedPick(pick); couponAdded++; }
+    const pick = normalizePick(item,"coupon_du_jour",createdAtNow);
+    if (pick) newPicks.push(pick);
   }
 
   const reports = await dbRequest("api_cache?provider=eq.LABORATORY_INTELLIGENCE&select=data,created_at&order=created_at.desc&limit=100");
   for (const row of arr(reports)) {
-    const report = obj(row.data), createdAt = report.generatedAt || row.created_at || new Date(now).toISOString();
+    const report = obj(row.data), createdAt = report.generatedAt || row.created_at || createdAtNow;
     for (const item of arr(report.selections)) {
       const pick = normalizePick(item,"laboratoire",createdAt);
-      if (pick) { await upsertTrackedPick(pick); laboratoryAdded++; }
+      if (pick) newPicks.push(pick);
     }
   }
-  return {couponCandidates:coupon.length,couponUpsertAttempts:couponAdded,laboratoryUpsertAttempts:laboratoryAdded,date};
+  const couponKeys = new Set(coupon.map(item=>normalizePick(item,"coupon_du_jour",createdAtNow)?.cacheKey).filter(Boolean));
+  const added = await insertMissingPicks(newPicks,existingKeys);
+  const couponAdded = newPicks.filter(p=>p.source==="coupon_du_jour"&&!existingKeys.has(p.cacheKey)).length;
+  const laboratoryAdded = added-couponAdded;
+  return {couponCandidates:coupon.length,couponNew:couponAdded,laboratoryNew:laboratoryAdded,date};
 }
 
 function evaluatePick(pick, homeGoals, awayGoals) {
