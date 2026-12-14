@@ -90,17 +90,17 @@ function buildCandidates(analyses, now = Date.now()) {
   }
   return output.sort((a,b) => (b.expectedReturnPercent-a.expectedReturnPercent) || (b.probability-a.probability) || (b.quoteCount-a.quoteCount));
 }
-function buildCoupon(analyses, now = Date.now()) {
-  const today = algeriaDate(now), picks = [];
+function buildCoupon(analyses, now = Date.now(), options = {}) {
+  const today = options.date || algeriaDate(now), picks = [];
   for (const row of analyses) {
     const kickoff = Date.parse(row.match_start || "");
-    if (!Number.isFinite(kickoff) || kickoff <= now || algeriaDate(kickoff) !== today) continue;
-    const analysis = safeObject(row.analysis);
+    if (!Number.isFinite(kickoff) || (options.futureOnly !== false && kickoff <= now) || algeriaDate(kickoff) !== today) continue;
+    const analysis = safeObject(row.analysis), quoteTime = Number.isFinite(Date.parse(options.quoteNow || "")) ? Date.parse(options.quoteNow) : now;
     for (const candidate of safeArray(analysis.marketCandidates)) {
       const probability = number(candidate && candidate.probability), odds = number(candidate && (candidate.bestOdds || candidate.odds));
       if (!candidate || candidate.primaryEligible === false || probability === null || probability <= MIN_COUPON_PROBABILITY ||
           odds === null || odds < MIN_COUPON_ODDS || odds > 1000) continue;
-      const quotes = quoteEvidence(candidate, analysis, now);
+      const quotes = quoteEvidence(candidate, analysis, quoteTime);
       if (!quotes.length) continue;
       const best = quotes.reduce((a,b) => b.odds > a.odds ? b : a);
       picks.push({ fixtureId:clean(row.fixture_id,160), home:clean(row.home_team,100), away:clean(row.away_team,100),
