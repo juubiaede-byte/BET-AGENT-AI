@@ -146,6 +146,19 @@
       if (button) button.disabled = false;
     }
   }
+  async function testTelegram() {
+    const button = $("lab-test-telegram"), status = $("lab-status");
+    if (button) button.disabled = true;
+    if (status) status.textContent = "Test de connexion Telegram en cours…";
+    try {
+      await api("/api/laboratory/intelligence/telegram-test", { method: "POST", body: "{}" });
+      if (status) status.textContent = "Telegram connecté : message de test envoyé avec succès.";
+    } catch (error) {
+      if (status) status.textContent = "Test Telegram impossible : " + error.message;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
   async function loadHistory() {
     try {
       const data = await api("/api/laboratory/intelligence/reports?limit=10");
@@ -173,6 +186,7 @@
     $("lab-run-now")?.addEventListener("click", runNow);
     $("lab-refresh")?.addEventListener("click", loadStatus);
     $("lab-history")?.addEventListener("click", loadHistory);
+    $("lab-test-telegram")?.addEventListener("click", testTelegram);
     document.querySelector('nav button[data-target="advanced-lab"]')?.addEventListener("click", loadStatus);
   });
   window.BET_AGENT_LABORATORY = { loadStatus, runNow, loadHistory };
