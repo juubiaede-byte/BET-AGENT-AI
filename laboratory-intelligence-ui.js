@@ -23,6 +23,8 @@
     addLine(card, "Probabilité du modèle", pick.probability + "%");
     addLine(card, "Cote réelle", pick.odds + " • " + pick.bookmaker);
     addLine(card, "Valeur estimée", pick.expectedReturnPercent + "% • avantage " + pick.edgePercentagePoints + " points");
+    if (pick.aiReason) addLine(card, "Justification IA", pick.aiReason);
+    if (pick.aiRisk) addLine(card, "Risque signalé", pick.aiRisk);
     addLine(card, "Source / relevé", pick.source + " • " + (pick.observedAt || "horodatage inconnu"));
     addLine(card, "Échantillon", "domicile " + pick.sampleHome + " • extérieur " + pick.sampleAway + " • fournisseurs " + pick.providerCount);
     return card;
@@ -49,7 +51,7 @@
     output.appendChild(summary);
 
     const picks = node("div", "card");
-    picks.appendChild(node("h3", "", "Sélections retenues par l'IA • cote ≥1,80"));
+    picks.appendChild(node("h3", "", "Sélections retenues par l'IA • cote >1,80"));
     if (Array.isArray(report.selections) && report.selections.length) {
       report.selections.forEach((pick, i) => picks.appendChild(formatPick(pick, i)));
     } else {
@@ -118,7 +120,7 @@
       addLine(status, "État du laboratoire", data.status);
       addLine(status, "IA dédiée", data.aiConfigured ? "configurée" : "clé GROQ_API_KEY absente");
       addLine(status, "Telegram", data.telegramConfigured ? "configuré • rapports toutes les 2 heures" : "en attente des secrets Telegram");
-      addLine(status, "Objectif", "jusqu'à 10 sélections, cote minimale 1,80, sans quota forcé");
+      addLine(status, "Objectif", "jusqu'à 10 sélections, cote strictement supérieure à 1,80, sans quota forcé");
       if (data.latest) renderReport(data.latest);
     } catch (error) {
       status.textContent = "Statut indisponible : " + error.message;
