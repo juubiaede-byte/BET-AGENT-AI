@@ -41,7 +41,10 @@ function buildLearningProfile(predictions, previous = null) {
   const won = settled.filter(row => String(row.status).toLowerCase() === "won").length;
   const overallHitRate = settled.length ? won / settled.length * 100 : null;
   const byMarket = summarize(settled, "market");
-  const byProbabilityBand = summarize(settled.map(row => ({...row, probabilityBand: probabilityBand(num(row.probability) ?? 0)})), "probabilityBand");
+  const byProbabilityBand = summarize(settled.map(row => {
+    const p = num(row.probability);
+    return {...row, probabilityBand: p === null ? "non_renseigne" : probabilityBand(p)};
+  }), "probabilityBand");
   const findings = [];
   for (const segment of byMarket) {
     if (segment.settled < MIN_RELIABLE_SAMPLE) continue;
