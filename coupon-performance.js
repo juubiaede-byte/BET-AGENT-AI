@@ -149,7 +149,7 @@ function evaluatePick(pick, homeGoals, awayGoals) {
 }
 
 async function settleTrackedPicks(options = {}) {
-  const now = Number(options.now || Date.now()), maxFixtures = Math.max(1,Math.min(5,Number(options.maxFixtures)||MAX_FIXTURES_PER_CYCLE));
+  const now = Number(options.now || Date.now()), maxFixtures = Math.max(1,Math.min(20,Number(options.maxFixtures)||MAX_FIXTURES_PER_CYCLE));
   const ledger = await loadLedger();
   const pending = ledger.filter(item=>item.status==="pending" && Date.parse(item.kickoff)<=now &&
     (!item.lastCheckedAt || now-Date.parse(item.lastCheckedAt)>=10*60*1000));
@@ -258,7 +258,7 @@ function registerCouponPerformance(app) {
 
 async function runScheduledCouponPerformance() {
   const sync=await syncCouponPicks();
-  const settlement=await settleTrackedPicks();
+  const settlement=await settleTrackedPicks({maxFixtures:20});
   return {status:"ok",sync,settlement};
 }
 
