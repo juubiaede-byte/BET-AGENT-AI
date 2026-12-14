@@ -2781,8 +2781,8 @@ async function runDailyFootballOperations() {
   const sortedHistoricalIds = [...historicalFixtureIds].sort((a, b) => Number(a) - Number(b));
   let historicalQueue = sortedHistoricalIds.filter(id => Number(id) > Number(historicalCursor.lastId || 0));
   if (!historicalQueue.length) historicalQueue = sortedHistoricalIds;
-  const historicalBatchSize = 20;
-  const historicalMaxBatches = 2;
+  const historicalBatchSize = 10;
+  const historicalMaxBatches = 1;
   const historicalSelected = historicalQueue.slice(0, historicalBatchSize * historicalMaxBatches);
   let historicalMatchesFetched = 0;
   let historicalBatchesFetched = 0;
