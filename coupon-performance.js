@@ -86,14 +86,15 @@ async function syncCouponPicks(now = Date.now()) {
   const date = algeriaDate(now);
   const start = new Date(date+"T00:00:00+01:00").toISOString();
   const end = new Date(Date.parse(start)+24*60*60*1000).toISOString();
-  const analyses = await dbRequest("match_analyses?select=fixture_id,home_team,away_team,match_start,analysis&match_start=gte."+encodeURIComponent(start)+"&match_start=lt."+encodeURIComponent(end)+"&order=match_start.asc&limit=1000");
-  const coupon = buildCoupon(analyses,now);
+  const analyses = await dbRequest("match_analyses?select=fixture_id,home_team,away_team,match_start,analysis,created_at&match_start=gte."+encodeURIComponent(start)+"&match_start=lt."+encodeURIComponent(end)+"&order=match_start.asc&limit=1000");
+  const createdAtNow = new Date(now).toISOString();
+  const coupon = analyses.flatMap(row=>buildCoupon([row],now,{date,futureOnly:false,quoteNow:row.created_at||createdAtNow}));
   const existing = await loadLedger();
   const existingKeys = new Set(existing.map(item=>item.cacheKey));
   const newPicks = [];
-  const createdAtNow = new Date(now).toISOString();
+  const analysisCreatedAt = new Map(analyses.map(row=>[row.fixture_id,row.created_at||createdAtNow]));
   for (const item of coupon) {
-    const pick = normalizePick(item,"coupon_du_jour",createdAtNow);
+    const pick = normalizePick(item,"coupon_du_jour",analysisCreatedAt.get(item.fixtureId)||createdAtNow);
     if (pick) newPicks.push(pick);
   }
 
