@@ -224,7 +224,7 @@ async function runLaboratoryCycle(options={}) {
     let ai;
     try{ai=await askLaboratoryAI({generatedAt:new Date(now).toISOString(),coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,
       upcomingMatchesIncludedForAI:compactMatches.length,eligibleCandidates:candidates.length,eligibleCandidatesIncludedForAI:eligibleCandidates.length,predictionsLoaded:predictions.length},
-      history,upcomingMatches:compactMatches,eligibleCandidates});}
+      history,upcomingMatches:compactMatches,eligibleCandidates:eligibleCandidates.map(({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts})=>({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts}))});}
     catch(error){ai={status:"error",reason:clean(error.message,300),selectedIds:[],summary:"L'IA n'a pas pu terminer sa réanalyse.",rejected:[],warnings:[clean(error.message,260)]};}
     const allowed=new Map(eligibleCandidates.map(x=>[x.id,x])), selected=[],usedFixtures=new Set();
     for(const id of safeArray(ai.selectedIds)){const c=allowed.get(String(id));if(!c||usedFixtures.has(c.fixtureId))continue;selected.push(c);usedFixtures.add(c.fixtureId);}
@@ -236,6 +236,7 @@ async function runLaboratoryCycle(options={}) {
       history,ai,selections:selected,coupon,telegram:{status:"not_requested"}};
     await persistReport(report);
     if(options.sendTelegram){try{report.telegram=await sendTelegram(report);}catch(error){report.telegram={status:"error",reason:clean(error.message,260)};}}
+    await persistReport(report);
     return report;
   }finally{cycleRunning=false;}
 }
