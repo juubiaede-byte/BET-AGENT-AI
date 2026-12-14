@@ -11,4 +11,4 @@ enabled = true
 # Keep the default Workers CPU limit; increase only if measured workloads require it.
 
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/15 * * * *", "0 */2 * * *"]
