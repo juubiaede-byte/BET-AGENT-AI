@@ -271,5 +271,13 @@ async function runScheduledCouponPerformance(options = {}) {
   return {status:"ok",sync,settlement};
 }
 
+async function getPendingCouponFixtureIds(now = Date.now()) {
+  const ledger = await loadLedger();
+  return [...new Set(ledger
+    .filter(item => item.status === "pending" && Date.parse(item.kickoff) <= now)
+    .map(item => String(item.fixtureId || ""))
+    .filter(id => /^football-data:\\d+$/.test(id)))];
+}
+
 module.exports={registerCouponPerformance,runScheduledCouponPerformance,getCouponPerformance,
-  normalizePick,evaluatePick,summarizeLedger,syncCouponPicks,settleTrackedPicks};
+  normalizePick,evaluatePick,summarizeLedger,syncCouponPicks,settleTrackedPicks,getPendingCouponFixtureIds};
