@@ -154,7 +154,7 @@ async function settleTrackedPicks(options = {}) {
   const maxFixtures = matchesById ? 10000 : Math.max(1,Math.min(20,Number(options.maxFixtures)||MAX_FIXTURES_PER_CYCLE));
   const ledger = await loadLedger();
   const pending = ledger.filter(item=>item.status==="pending" && Date.parse(item.kickoff)<=now &&
-    (!item.lastCheckedAt || now-Date.parse(item.lastCheckedAt)>=10*60*1000));
+    (matchesById || !item.lastCheckedAt || now-Date.parse(item.lastCheckedAt)>=10*60*1000));
   const grouped = new Map();
   for (const item of pending) {
     if (!grouped.has(item.fixtureId)) grouped.set(item.fixtureId,[]);
