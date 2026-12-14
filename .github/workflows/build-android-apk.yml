@@ -35,6 +35,11 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Prepare app launcher icon
+        run: |
+          mkdir -p android/app/src/main/res/mipmap android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/values
+          base64 --decode android/icon-source/bet-agent-icon.jpg.b64 > android/app/src/main/res/mipmap/ic_launcher.jpg
+
       - name: Build debug APK
         working-directory: android
         run: gradle --no-daemon assembleDebug
