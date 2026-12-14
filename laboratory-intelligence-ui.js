@@ -84,6 +84,40 @@
     }
     output.appendChild(history);
 
+    if (report.learning) {
+      const learning = node("div", "card");
+      learning.appendChild(node("h3", "", "Apprentissage continu piloté par Z.AI"));
+      const profile = report.learning.profile || {};
+      addLine(learning, "Pronostics réglés analysés", profile.totalSettled);
+      addLine(learning, "Réussite historique", profile.overallHitRatePercent == null ? "non calculée" : profile.overallHitRatePercent + "%");
+      addLine(learning, "Nouveaux résultats depuis le dernier cycle", profile.newSettledSincePreviousSnapshot == null ? "première mémoire" : profile.newSettledSincePreviousSnapshot);
+      addLine(learning, "Échantillon minimal pour signaler une tendance", profile.minimumReliableSample);
+      (profile.byMarket || []).slice(0, 10).forEach(item => {
+        addLine(learning, item.market, item.hitRatePercent + "% • " + item.settled + " réglés • écart de calibration " +
+          (item.calibrationGap == null ? "inconnu" : item.calibrationGap + " points"));
+      });
+      if (Array.isArray(profile.findings) && profile.findings.length) {
+        learning.appendChild(node("h4", "", "Faiblesses détectées"));
+        profile.findings.forEach(item => learning.appendChild(node("p", "notice", "• " + item.segment + " — " + item.observation)));
+      }
+      const proposals = Array.isArray(report.learning.proposals) ? report.learning.proposals : [];
+      learning.appendChild(node("h4", "", "Améliorations proposées par Z.AI"));
+      if (!proposals.length) learning.appendChild(node("p", "notice", "Aucune nouvelle amélioration proposée sur ce cycle."));
+      proposals.forEach(item => {
+        const card = node("article", "prediction");
+        card.appendChild(node("strong", "", item.title));
+        addLine(card, "Problème", item.problem || "—");
+        addLine(card, "Hypothèse", item.hypothesis);
+        addLine(card, "Test hors ligne", item.testPlan);
+        addLine(card, "Métrique cible", item.targetMetric || "à définir");
+        addLine(card, "Risque", item.risk || "à examiner");
+        addLine(card, "Statut", "proposée • backtest obligatoire • jamais appliquée automatiquement");
+        learning.appendChild(card);
+      });
+      learning.appendChild(node("p", "notice", "La mémoire conserve les résultats et les propositions. Aucune stratégie, cote, probabilité ou règle de production n'est modifiée automatiquement."));
+      output.appendChild(learning);
+    }
+
     const warnings = node("div", "card");
     warnings.appendChild(node("h3", "", "Points de vigilance"));
     const list = (report.ai && Array.isArray(report.ai.warnings)) ? report.ai.warnings : [];
@@ -118,7 +152,7 @@
       const data = await api("/api/laboratory/intelligence/status");
       status.replaceChildren();
       addLine(status, "État du laboratoire", data.status);
-      addLine(status, "IA dédiée", data.aiConfigured ? "configurée" : "clé GROQ_API_KEY absente");
+      addLine(status, "IA dédiée", data.aiConfigured ? "configurée (Z.AI)" : "clé ZAI_API_KEY absente");
       addLine(status, "Telegram", data.telegramConfigured ? "configuré • rapports toutes les 2 heures" : "en attente des secrets Telegram");
       addLine(status, "Objectif", "jusqu'à 10 sélections, cote strictement supérieure à 1,80, sans quota forcé");
       if (data.latest) renderReport(data.latest);
