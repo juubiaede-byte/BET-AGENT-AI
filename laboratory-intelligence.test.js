@@ -29,16 +29,16 @@ function candidate(probability, odds, extra = {}) {
   };
 }
 
-test("le laboratoire ne retient que les cotes >=1,80 avec espérance positive et preuve fraîche", () => {
+test("le laboratoire ne retient que les cotes strictement >1,80 avec espérance positive et preuve fraîche", () => {
   const rows = [
-    fixture(candidate(60, 1.8)),
-    { ...fixture(candidate(55, 1.8)), fixture_id: "football-data:101" },
+    fixture(candidate(60, 1.81)),
+    { ...fixture(candidate(55, 1.81)), fixture_id: "football-data:101" },
     { ...fixture(candidate(65, 1.7)), fixture_id: "football-data:102" },
     { ...fixture(candidate(70, 2.0, { bookmakerQuotes: [{ odds: 2, bookmaker: "A", source: "TheRundown", observedAt: new Date(NOW - 20 * 3600000).toISOString() }] })), fixture_id: "football-data:103" }
   ];
   const result = buildCandidates(rows, NOW);
   assert.equal(result.length, 1);
-  assert.equal(result[0].odds, 1.8);
+  assert.equal(result[0].odds, 1.81);
   assert.equal(result[0].fixtureId, "football-data:100");
 });
 
