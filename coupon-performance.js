@@ -105,7 +105,7 @@ async function sendTelegramPick(pick) {
 
 async function insertMissingPicks(picks, existingKeys) {
   const missing = picks.filter(pick => !existingKeys.has(pick.cacheKey));
-  const insertedKeys = [];
+  const insertResults = [];
   for (let start=0; start<missing.length; start+=100) {
     const batch = missing.slice(start,start+100).map(pick=>({
       cache_key:pick.cacheKey,provider:PROVIDER,data:{...pick,telegram:{status:"pending",sentAt:null}},
@@ -120,15 +120,15 @@ async function insertMissingPicks(picks, existingKeys) {
       const stored = obj(row.data);
       const cacheKey = clean(row.cache_key || stored.cacheKey,300);
       if (!cacheKey) continue;
-      insertedKeys.push(cacheKey);
       const delivery = await sendTelegramPick(stored);
+      insertResults.push({cacheKey,telegram:delivery});
       const updated = {...stored,telegram:delivery};
       await dbRequest("api_cache?cache_key=eq."+encodeURIComponent(cacheKey),{
         method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({data:updated})
       }).catch(error=>console.error("Telegram coupon delivery status:",clean(error.message,180)));
     }
   }
-  return insertedKeys;
+  return insertResults;
 }
 
 async function loadLedger() {
@@ -166,12 +166,15 @@ async function syncCouponPicks(now = Date.now()) {
     }
   }
   const uniqueNewPicks = [...new Map(newPicks.map(pick=>[pick.cacheKey,pick])).values()];
-  const insertedKeys = new Set(await insertMissingPicks(uniqueNewPicks,existingKeys));
+  const insertResults = await insertMissingPicks(uniqueNewPicks,existingKeys);
+  const insertedKeys = new Set(insertResults.map(item=>item.cacheKey));
   const insertedPicks = uniqueNewPicks.filter(p=>insertedKeys.has(p.cacheKey));
   const couponAdded = insertedPicks.filter(p=>p.source==="coupon_du_jour").length;
   const laboratoryAdded = insertedPicks.filter(p=>p.source==="laboratoire").length;
   return {couponCandidates:coupon.length,couponNew:couponAdded,laboratoryNew:laboratoryAdded,date,
-    telegramSent:insertedPicks.filter(p=>true).length};
+    telegramSent:insertResults.filter(item=>item.telegram.status==="sent").length,
+    telegramNotConfigured:insertResults.filter(item=>item.telegram.status==="not_configured").length,
+    telegramErrors:insertResults.filter(item=>item.telegram.status==="error").length};
 }
 
 function evaluatePick(pick, homeGoals, awayGoals) {
