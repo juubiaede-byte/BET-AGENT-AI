@@ -2352,7 +2352,7 @@ async function loadCouponToday(){
       addText(container,"p","Aucune proposition ne respecte simultanément les deux conditions : probabilité strictement supérieure à 70 % et cote réelle d’au moins 1,30. Les analyses restent conservées dans l’historique.", "notice");
       return;
     }
-    addText(container,eligibleMatches.length+" match(s) admissible(s) • "+propositionCount+" proposition(s) retenue(s). Filtre : probabilité > 70 % et cote réelle ≥ 1,30. Données issues uniquement des analyses enregistrées.","small");
+    addText(container,"p",eligibleMatches.length+" match(s) admissible(s) • "+propositionCount+" proposition(s) retenue(s). Filtre : probabilité > 70 % et cote réelle ≥ 1,30. Données issues uniquement des analyses enregistrées.","small");
     eligibleMatches.forEach(({row,propositions})=>{
       const card=document.createElement("div");
       card.className="card";
