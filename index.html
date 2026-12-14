@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#07110f">
-<title>BET AGENT AI 4.5</title>
+<title>BET AGENT AI 5.0</title>
 
 <style>
 *{box-sizing:border-box}
@@ -272,6 +272,16 @@ body.locked header,body.locked main,body.locked nav{
   .lock-app-button{padding:8px 10px;font-size:10px}
 }
 
+
+/* Signature développeur — identité visuelle Bêta 5.0 */
+.developer-signature{display:flex;flex-direction:column;align-items:center;gap:1px;margin:12px auto 4px;text-align:center}
+.developer-signature span{font-family:"Segoe Script","Brush Script MT","Apple Chancery",cursive;font-size:25px;font-weight:500;font-style:italic;line-height:1.15;letter-spacing:.015em;color:#df6876;text-shadow:0 0 14px rgba(223,104,118,.10)}
+.developer-signature small{font-family:inherit;font-size:8px;font-weight:700;letter-spacing:.16em;color:#8795a8}
+.app-footer{margin:0 28px 24px 262px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);color:var(--muted);font-size:9px;letter-spacing:.12em}
+.app-footer .developer-signature{margin:0 8px}
+.app-footer .developer-signature span{font-size:21px}
+@media(max-width:899px){.app-footer{margin:0 16px 88px;padding:12px 4px}}
+
 </style>
 </head>
 
@@ -282,6 +292,7 @@ body.locked header,body.locked main,body.locked nav{
     <div class="access-emblem">⚽</div>
     <p class="access-eyebrow">ESPACE PERSONNEL • ACCÈS PRIVÉ</p>
     <h2 id="access-title">BET AGENT AI</h2>
+    <div class="developer-signature"><span>Mhanus</span><small>DÉVELOPPÉ PAR</small></div>
     <p class="access-description">Cette plateforme est réservée à ton usage personnel. Entre ton mot de passe pour ouvrir ton espace.</p>
     <form id="access-form">
       <label for="access-password">Mot de passe</label>
@@ -315,7 +326,7 @@ body.locked header,body.locked main,body.locked nav{
 <!-- ACCUEIL -->
 <section id="home" class="active">
 <div class="hero">
-<p class="green">ANALYSE FOOTBALL 4.5</p>
+<p class="green">ANALYSE FOOTBALL 5.0</p>
 <h2>Les données avant les décisions.</h2>
 <p>Statistiques, probabilités Poisson, catalogue multi-fournisseurs, actualités et suivi des pronostics.</p>
 <button onclick="show('matches')">Voir les matchs</button>
@@ -392,7 +403,7 @@ body.locked header,body.locked main,body.locked nav{
 <h2>✦ Analyses des matchs</h2>
 <div class="card"><p class="notice">Ici, tu retrouves les analyses des rencontres programmées. Choisis un match dans Matchs ou Coupon du jour, puis approfondis uniquement les rencontres qui t'intéressent.</p><button class="secondary" onclick="loadAnalysisRecords()">Actualiser les analyses</button><div id="analysis-selected-fixture" class="notice" style="margin-top:12px">Aucun match sélectionné. Choisis une rencontre dans Matchs ou Coupon du jour.</div></div>
 <div id="analysis-records-list"><div class="loading">Chargement des analyses enregistrées...</div></div>
-<div class="legacy-manual-analysis" hidden><h2>✦ Analyse Poisson 4.5</h2>
+<div class="legacy-manual-analysis" hidden><h2>✦ Analyse Poisson 5.0</h2>
 
 <div class="card">
 <h3>1. Type d'analyse</h3>
@@ -650,7 +661,7 @@ body.locked header,body.locked main,body.locked nav{
 
 <div class="card">
 <h3>Protection</h3>
-<p>Serveur : <span class="green">BET AGENT AI 4.5</span></p>
+<p>Serveur : <span class="green">BET AGENT AI 5.0</span></p>
 <p>Base de données : <span class="green">Supabase</span></p>
 <p class="notice">Les clés API restent protégées dans les secrets Cloudflare. Aucune clé secrète n'est intégrée dans cette page.</p>
 </div>
@@ -674,6 +685,11 @@ body.locked header,body.locked main,body.locked nav{
 • Rapports quotidiens Groq<br>
 • Cache et protection des quotas
 </p>
+<div class="card">
+<h3>À propos</h3>
+<p class="notice">BET AGENT AI — version Bêta 5.0.</p>
+<div class="developer-signature"><span>Mhanus</span><small>DÉVELOPPEUR DE L’APPLICATION</small></div>
+</div>
 </div>
 </section>
 
@@ -723,6 +739,7 @@ body.locked header,body.locked main,body.locked nav{
   <button data-target="settings" onclick="show('settings')"><span class="nav-icon">⚙</span><span>Paramètres</span></button>
   <div class="nav-private-note"><span class="private-dot"></span> Espace privé actif</div>
 </nav>
+<footer class="app-footer"><span>BET AGENT AI • BÊTA 5.0</span><div class="developer-signature"><span>Mhanus</span><small>DÉVELOPPÉ PAR</small></div></footer>
 
 <script>
 "use strict";
@@ -1300,7 +1317,7 @@ function changeAnalysisMode() {
 function extractCompetitions(data) {
   const output = [];
 
-  // Le backend 4.5 renvoie providers sous forme de tableau.
+  // Le backend 5.0 renvoie providers sous forme de tableau.
   const providers = Array.isArray(data.providers) ? data.providers : [];
 
   providers.forEach(provider => {
@@ -1341,7 +1358,7 @@ async function loadCatalog() {
     message.className = "notice success";
 
     status.textContent =
-      "Catalogue 4.5 : " + catalogCompetitions.length +
+      "Catalogue 5.0 : " + catalogCompetitions.length +
       " entrées de compétitions disponibles.";
 
     if (Array.isArray(data.errors) && data.errors.length) {
@@ -1575,7 +1592,7 @@ async function runAnalysis() {
     return;
   }
 
-  // Les noms des propriétés correspondent exactement au backend 4.5.
+  // Les noms des propriétés correspondent exactement au backend 5.0.
   const payload = {
     home: {
       name: names.home,
