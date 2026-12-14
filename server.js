@@ -1355,33 +1355,35 @@ try {
   const dateFrom = now.toISOString().slice(0, 10);
   const dateTo = end.toISOString().slice(0, 10);
 
-  // Charger explicitement toutes les compétitions autorisées par le jeton.
+  // Le calendrier mémorisé par le cycle quotidien est servi en priorité.
   let competitionCodes = [];
   let catalogueWarning = null;
-  try {
-    const catalogue = await footballDataFetch("competitions/", CACHE_CATALOG_MS);
-    competitionCodes = Array.from(new Set(
-      safeArray(catalogue.data.competitions)
+  let result = null;
+  let queryMode = "daily_persisted_cache";
+  const dailyCalendar = await getCache("BET_DAILY_FIXTURE_CALENDAR");
+  if (dailyCalendar && Array.isArray(dailyCalendar.matches)) {
+    result = { data: { matches: dailyCalendar.matches }, fromCache: true };
+  } else {
+    try {
+      const catalogue = await footballDataFetch("competitions/", CACHE_CATALOG_MS);
+      competitionCodes = Array.from(new Set(safeArray(catalogue.data.competitions)
         .map(item => String(item.code || "").trim())
-        .filter(code => /^[A-Z0-9_-]{2,12}$/.test(code))
-    ));
-  } catch (catalogueError) {
-    catalogueWarning = "Catalogue des compétitions indisponible : " + catalogueError.message;
-  }
-
-  const params = new URLSearchParams({ dateFrom, dateTo });
-  if (competitionCodes.length) params.set("competitions", competitionCodes.join(","));
-
-  let result;
-  let queryMode = competitionCodes.length ? "all_accessible_competitions" : "provider_default";
-  try {
-    result = await footballDataFetch("matches?" + params.toString(), fixtureCalendarCacheDuration);
-  } catch (filteredError) {
-    if (!competitionCodes.length) throw filteredError;
-    catalogueWarning = (catalogueWarning ? catalogueWarning + " " : "") +
-      "Recherche filtrée indisponible; nouvelle tentative sans filtre de compétitions.";
-    result = await footballDataFetch("matches?dateFrom=" + dateFrom + "&dateTo=" + dateTo, fixtureCalendarCacheDuration);
-    queryMode = "provider_default_fallback";
+        .filter(code => /^[A-Z0-9_-]{2,12}$/.test(code))));
+    } catch (catalogueError) {
+      catalogueWarning = "Catalogue des compétitions indisponible : " + catalogueError.message;
+    }
+    const params = new URLSearchParams({ dateFrom, dateTo });
+    if (competitionCodes.length) params.set("competitions", competitionCodes.join(","));
+    queryMode = competitionCodes.length ? "all_accessible_competitions" : "provider_default";
+    try {
+      result = await footballDataFetch("matches?" + params.toString(), fixtureCalendarCacheDuration);
+    } catch (filteredError) {
+      if (!competitionCodes.length) throw filteredError;
+      catalogueWarning = (catalogueWarning ? catalogueWarning + " " : "") +
+        "Recherche filtrée indisponible; nouvelle tentative sans filtre de compétitions.";
+      result = await footballDataFetch("matches?dateFrom=" + dateFrom + "&dateTo=" + dateTo, fixtureCalendarCacheDuration);
+      queryMode = "provider_default_fallback";
+    }
   }
 
   const rawMatches = safeArray(result.data.matches);
@@ -2692,63 +2694,123 @@ status: "FINISHED"
 };
 }
 
-// Synchronisation quotidienne : calendrier, pronostics classiques et ledger coupons/laboratoire.
+// Synchronisation quotidienne : résultats officiels, calendrier et ledger coupons/laboratoire.
 async function runDailyFootballOperations() {
-  const coupon = await require("./coupon-performance").runScheduledCouponPerformance();
+  const now = Date.now();
+  const algeriaNow = new Date(now + 60 * 60 * 1000);
+  const localDate = algeriaNow.toISOString().slice(0, 10);
+  const from = new Date(algeriaNow);
+  from.setUTCDate(from.getUTCDate() - 7);
+  const dateFrom = from.toISOString().slice(0, 10);
+  const to = new Date(algeriaNow);
+  to.setUTCDate(to.getUTCDate() + 2);
+  const dateTo = to.toISOString().slice(0, 10);
 
-  // Le calendrier est récupéré sans lancer d'analyse et conservé dans api_cache.
-  const algeriaNow = new Date(Date.now() + 60 * 60 * 1000);
-  const dateFrom = algeriaNow.toISOString().slice(0, 10);
-  const end = new Date(algeriaNow);
-  end.setUTCDate(end.getUTCDate() + 2);
-  const dateTo = end.toISOString().slice(0, 10);
   let competitionCodes = [];
+  let catalogueWarning = null;
   try {
     const catalogue = await footballDataFetch("competitions/", CACHE_CATALOG_MS);
     competitionCodes = Array.from(new Set(safeArray(catalogue.data.competitions)
       .map(item => String(item.code || "").trim())
       .filter(code => /^[A-Z0-9_-]{2,12}$/.test(code))));
   } catch (error) {
-    console.error("Daily fixture catalogue:", error.message);
-  }
-  const params = new URLSearchParams({ dateFrom, dateTo });
-  if (competitionCodes.length) params.set("competitions", competitionCodes.join(","));
-  let calendar;
-  try {
-    calendar = await footballDataFetch("matches?" + params.toString(), 24 * 60 * 60 * 1000);
-  } catch (error) {
-    if (!competitionCodes.length) throw error;
-    calendar = await footballDataFetch("matches?dateFrom=" + dateFrom + "&dateTo=" + dateTo, 24 * 60 * 60 * 1000);
+    catalogueWarning = String(error.message || error).slice(0, 180);
   }
 
-  // Parcours paginé et persistant des pronostics classiques : 25 matchs maximum par jour.
-  const cursorKey = "BET_DAILY_SETTLEMENT_CURSOR";
-  const cursorRows = await dbRequest("api_cache?cache_key=eq." + cursorKey + "&select=data&limit=1");
-  const after = String(cursorRows[0]?.data?.after || "");
-  const afterFilter = after ? "&fixture_id=gt." + encodeURIComponent(after) : "";
-  let pendingRows = await dbRequest("predictions?select=fixture_id&status=eq.pending&order=fixture_id.asc&limit=1000" + afterFilter);
-  if (!pendingRows.length && after) {
-    pendingRows = await dbRequest("predictions?select=fixture_id&status=eq.pending&order=fixture_id.asc&limit=1000");
+  // Un seul appel groupé pour récupérer les résultats récents et les rencontres à venir.
+  const params = new URLSearchParams({ dateFrom, dateTo });
+  if (competitionCodes.length) params.set("competitions", competitionCodes.join(","));
+  let providerResult;
+  try {
+    providerResult = await footballDataFetch("matches?" + params.toString(), 30 * 60 * 1000);
+  } catch (error) {
+    if (!competitionCodes.length) throw error;
+    catalogueWarning = (catalogueWarning ? catalogueWarning + " " : "") +
+      "Filtre compétitions indisponible; tentative sans filtre.";
+    providerResult = await footballDataFetch("matches?dateFrom=" + dateFrom + "&dateTo=" + dateTo, 30 * 60 * 1000);
   }
-  const allFixtureIds = [...new Set(pendingRows.map(row => row.fixture_id).filter(Boolean))];
-  const fixtureIds = allFixtureIds.slice(0, 25);
-  const results = [];
-  for (const fixtureId of fixtureIds) {
-    try { results.push(await settleFixture(fixtureId)); }
-    catch (error) { results.push({ fixtureId, error: String(error.message || error).slice(0, 180) }); }
-  }
-  const nextAfter = allFixtureIds.length > fixtureIds.length && fixtureIds.length ? fixtureIds[fixtureIds.length - 1] : "";
-  await dbRequest("api_cache?on_conflict=cache_key", {
-    method: "POST",
-    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify({ cache_key: cursorKey, provider: "BET_AGENT_DAILY_SYNC",
-      data: { after: nextAfter, updatedAt: new Date().toISOString() },
-      created_at: new Date().toISOString(), expires_at: PERMANENT_RETENTION_TIMESTAMP })
+  const allMatches = safeArray(providerResult.data.matches);
+  const upcoming = allMatches.filter(match => {
+    const kickoff = Date.parse(match.utcDate || "");
+    return Number.isFinite(kickoff) && kickoff > now && kickoff <= now + 48 * 60 * 60 * 1000 &&
+      ["SCHEDULED", "TIMED"].includes(String(match.status || "").toUpperCase());
   });
+  await setCache("BET_DAILY_FIXTURE_CALENDAR", "FOOTBALL_DATA_DAILY_CALENDAR", {
+    date: localDate, updatedAt: new Date(now).toISOString(), matches: upcoming
+  }, 36 * 60 * 60 * 1000);
+
+  const settledMatches = new Map();
+  for (const match of allMatches) {
+    if (!match.id) continue;
+    const status = String(match.status || "").toUpperCase();
+    if (["FINISHED", "CANCELLED", "POSTPONED"].includes(status)) {
+      settledMatches.set("football-data:" + String(match.id), match);
+    }
+  }
+
+  // Lecture paginée de tous les pronostics classiques en attente, sans plafond artificiel de matchs.
+  let classicEvaluated = 0, classicFixtures = 0;
+  const pendingRows = [];
+  for (let offset = 0; offset < 10000; offset += 1000) {
+    const page = await dbRequest("predictions?status=eq.pending&select=*&order=fixture_id.asc", {
+      headers: { Range: offset + "-" + (offset + 999) }
+    });
+    pendingRows.push(...safeArray(page));
+    if (!page || page.length < 1000) break;
+  }
+  const grouped = new Map();
+  for (const row of pendingRows) {
+    const match = settledMatches.get(String(row.fixture_id || ""));
+    if (!match) continue;
+    const status = String(match.status || "").toUpperCase();
+    let outcome;
+    let homeGoals = null, awayGoals = null;
+    if (status === "CANCELLED" || status === "POSTPONED") outcome = "void";
+    else {
+      homeGoals = safeNumber(match.score && match.score.fullTime && match.score.fullTime.home);
+      awayGoals = safeNumber(match.score && match.score.fullTime && match.score.fullTime.away);
+      if (homeGoals === null || awayGoals === null) continue;
+      outcome = evaluatePrediction(row, homeGoals, awayGoals);
+    }
+    const key = String(row.fixture_id);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push({ row, outcome, match, homeGoals, awayGoals });
+  }
+  for (const [fixtureId, entries] of grouped) {
+    const byStatus = new Map();
+    for (const entry of entries) {
+      if (!byStatus.has(entry.outcome)) byStatus.set(entry.outcome, []);
+      byStatus.get(entry.outcome).push(entry);
+    }
+    for (const [status, group] of byStatus) {
+      const keys = group.map(item => item.row.prediction_key).filter(Boolean);
+      if (!keys.length) continue;
+      const match = group[0].match, homeGoals = group[0].homeGoals, awayGoals = group[0].awayGoals;
+      await dbRequest("predictions?fixture_id=eq." + encodeURIComponent(fixtureId) +
+        "&prediction_key=in.(" + keys.map(key => encodeURIComponent(key)).join(",") + ")&status=eq.pending", {
+          method: "PATCH", headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            status, actual_value: homeGoals === null || awayGoals === null ? null : homeGoals + awayGoals,
+            actual_selection: homeGoals === null || awayGoals === null ? null : homeGoals + "-" + awayGoals,
+            result_source: "Football-Data.org", resolved_at: new Date(now).toISOString()
+          })
+        });
+      classicEvaluated += group.length;
+    }
+    classicFixtures++;
+  }
+
+  const matchesById = {};
+  for (const [fixtureId, match] of settledMatches) {
+    matchesById[fixtureId.slice("football-data:".length)] = match;
+  }
+  const coupon = await require("./coupon-performance").runScheduledCouponPerformance({ matchesById, now });
   return {
-    status: "completed", timezone: "Africa/Algiers", calendar: { dateFrom, dateTo,
-      matchesStored: safeArray(calendar.data.matches).length, cache: calendar.fromCache },
-    classicPredictions: { fixturesChecked: fixtureIds.length, nextAfter, results }, coupon
+    status: "completed", timezone: "Africa/Algiers",
+    resultsWindow: { dateFrom, dateTo, providerMatches: allMatches.length, resultsAvailable: settledMatches.size },
+    calendar: { date: localDate, upcomingStored: upcoming.length, cacheKey: "BET_DAILY_FIXTURE_CALENDAR" },
+    classicPredictions: { fixturesEvaluated: classicFixtures, predictionsEvaluated: classicEvaluated },
+    coupon, catalogueWarning
   };
 }
 
