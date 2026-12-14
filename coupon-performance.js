@@ -150,13 +150,16 @@ function evaluatePick(pick, homeGoals, awayGoals) {
 async function settleTrackedPicks(options = {}) {
   const now = Number(options.now || Date.now()), maxFixtures = Math.max(1,Math.min(5,Number(options.maxFixtures)||MAX_FIXTURES_PER_CYCLE));
   const ledger = await loadLedger();
-  const pending = ledger.filter(item=>item.status==="pending" && Date.parse(item.kickoff)<=now);
+  const pending = ledger.filter(item=>item.status==="pending" && Date.parse(item.kickoff)<=now &&
+    (!item.lastCheckedAt || now-Date.parse(item.lastCheckedAt)>=10*60*1000));
   const grouped = new Map();
   for (const item of pending) {
     if (!grouped.has(item.fixtureId)) grouped.set(item.fixtureId,[]);
     grouped.get(item.fixtureId).push(item);
   }
-  const fixtureIds = [...grouped.keys()].slice(0,maxFixtures), results=[];
+  const fixtureIds = [...grouped.entries()].sort((a,b)=>
+    Math.min(...a[1].map(x=>Date.parse(x.kickoff)))-Math.min(...b[1].map(x=>Date.parse(x.kickoff)))
+  ).slice(0,maxFixtures).map(([fixtureId])=>fixtureId), results=[];
   const token = process.env.FOOTBALL_DATA_TOKEN || "";
   if (!token) return {fixturesChecked:0,picksPending:pending.length,reason:"FOOTBALL_DATA_TOKEN absent; les sélections restent en attente.",results:[]};
 
@@ -188,9 +191,22 @@ async function settleTrackedPicks(options = {}) {
         }
         results.push({fixtureId,status:nextStatus,score:homeGoals===null?null:homeGoals+"-"+awayGoals,picks:grouped.get(fixtureId).length});
       } else {
+        for (const item of grouped.get(fixtureId)) {
+          const updated = {...item,lastCheckedAt:new Date(now).toISOString(),matchStatus:status||"UNKNOWN",
+            lastCheckError:status==="FINISHED"?"Score final indisponible":null};
+          await dbRequest("api_cache?cache_key=eq."+encodeURIComponent(item.cacheKey),{
+            method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({data:updated})
+          });
+        }
         results.push({fixtureId,status,message:status==="FINISHED"?"Score final indisponible; en attente.":"Match non terminé; en attente."});
       }
     } catch (error) {
+      for (const item of grouped.get(fixtureId)) {
+        const updated = {...item,lastCheckedAt:new Date(now).toISOString(),lastCheckError:clean(error.message,160)};
+        await dbRequest("api_cache?cache_key=eq."+encodeURIComponent(item.cacheKey),{
+          method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({data:updated})
+        }).catch(()=>null);
+      }
       results.push({fixtureId,status:"error",message:clean(error.message,180)});
     }
   }
