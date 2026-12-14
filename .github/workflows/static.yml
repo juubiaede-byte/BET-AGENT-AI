@@ -1,4 +1,5 @@
 # Simple workflow for deploying static content to GitHub Pages
+# Rebuild after the odds-selection UI update; each fresh run publishes one Pages artifact.
 name: Deploy static content to Pages
 
 on:
