@@ -2,7 +2,7 @@
 const crypto = require("crypto");
 const PROVIDER = "LABORATORY_INTELLIGENCE";
 const PERMANENT_EXPIRY = "9999-12-31T23:59:59.999Z";
-const PAGE_SIZE = 1000, MAX_ROWS = 5000, MAX_AI_MATCHES = 80, MAX_AI_CANDIDATES = 240;
+const PAGE_SIZE = 1000, MAX_ROWS = 5000, MAX_AI_MATCHES = 80, MAX_AI_CANDIDATES = 240, MAX_AI_PROMPT_CHARS = 28000;
 const MIN_LAB_ODDS = 1.80, MIN_COUPON_PROBABILITY = 70, MIN_COUPON_ODDS = 1.30;
 const MAX_QUOTE_AGE_MS = 12 * 60 * 60 * 1000;
 function clean(value, max = 300) { return String(value == null ? "" : value).replace(/\s+/g, " ").trim().slice(0, max); }
@@ -135,7 +135,7 @@ async function askLaboratoryAI(payload) {
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method:"POST", headers:{ Authorization:"Bearer "+key, "Content-Type":"application/json" },
       body:JSON.stringify({ model:"openai/gpt-oss-120b", temperature:0.1, max_tokens:3500, response_format:{type:"json_object"},
-        messages:[{role:"system",content:system},{role:"user",content:"Réexamine le lot ci-dessous. Sélectionne uniquement des IDs autorisés. Données : "+JSON.stringify(payload).slice(0,28000)}] }),
+        messages:[{role:"system",content:system},{role:"user",content:"Réexamine le lot ci-dessous. Sélectionne uniquement des IDs autorisés. Données : "+JSON.stringify(payload)}] }),
       signal:controller.signal
     });
     const body = await response.text(); let data = {};
@@ -222,10 +222,10 @@ async function runLaboratoryCycle(options={}) {
       predictionGroups.get(key).push({market:clean(item.market,80),selection:clean(item.selection,80),probability:number(item.probability),status:clean(item.status,30),actualSelection:clean(item.actual_selection,80)});
     }
     const historicalMatchReviews = analyses.filter(row => { const t=Date.parse(row.match_start||""); return Number.isFinite(t)&&t<=now; })
-      .sort((a,b)=>Date.parse(b.match_start)-Date.parse(a.match_start)).slice(0,40).map(row=>({
+      .sort((a,b)=>Date.parse(b.match_start)-Date.parse(a.match_start)).slice(0,20).map(row=>({
         fixtureId:clean(row.fixture_id,160),home:clean(row.home_team,100),away:clean(row.away_team,100),kickoff:row.match_start,
         probabilities:safeObject(row.analysis).probabilities||null,
-        savedPredictions:safeArray(predictionGroups.get(clean(row.fixture_id,160))).slice(0,30)
+        savedPredictions:safeArray(predictionGroups.get(clean(row.fixture_id,160))).slice(0,8)
       }));
     const compactMatches=upcoming.slice(0,MAX_AI_MATCHES).map(row=>{
       const a=safeObject(row.analysis),d=safeObject(a.data),q=safeObject(a.dataQuality);
@@ -236,19 +236,28 @@ async function runLaboratoryCycle(options={}) {
         externalEvidence:a.externalEvidence?.status||"unavailable",newsEvidence:a.newsEvidence?.status||"unavailable",bookmakerOdds:a.bookmakerOdds?.status||"unavailable"};
     });
     const eligibleCandidates=candidates.slice(0,MAX_AI_CANDIDATES);
+    const candidatePayload=eligibleCandidates.map(({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts})=>({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts}));
+    const aiPayload={generatedAt:new Date(now).toISOString(),coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,predictionsLoaded:predictions.length},
+      history,historicalMatchReviews,upcomingMatches:compactMatches,eligibleCandidates:candidatePayload};
+    while(JSON.stringify(aiPayload).length>MAX_AI_PROMPT_CHARS&&aiPayload.eligibleCandidates.length)aiPayload.eligibleCandidates.pop();
+    while(JSON.stringify(aiPayload).length>MAX_AI_PROMPT_CHARS&&aiPayload.historicalMatchReviews.length)aiPayload.historicalMatchReviews.pop();
+    while(JSON.stringify(aiPayload).length>MAX_AI_PROMPT_CHARS&&aiPayload.upcomingMatches.length)aiPayload.upcomingMatches.pop();
+    aiPayload.coverage.upcomingMatchesIncludedForAI=aiPayload.upcomingMatches.length;
+    aiPayload.coverage.eligibleCandidates=candidates.length;
+    aiPayload.coverage.eligibleCandidatesIncludedForAI=aiPayload.eligibleCandidates.length;
+    aiPayload.coverage.omittedMatches=Math.max(0,upcoming.length-aiPayload.upcomingMatches.length);
+    aiPayload.coverage.omittedCandidates=Math.max(0,candidates.length-aiPayload.eligibleCandidates.length);
     let ai;
-    try{ai=await askLaboratoryAI({generatedAt:new Date(now).toISOString(),coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,
-      upcomingMatchesIncludedForAI:compactMatches.length,eligibleCandidates:candidates.length,eligibleCandidatesIncludedForAI:eligibleCandidates.length,predictionsLoaded:predictions.length},
-      history,historicalMatchReviews,upcomingMatches:compactMatches,eligibleCandidates:eligibleCandidates.map(({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts})=>({id,fixtureId,home,away,kickoff,market,selection,line,label,probability,odds,impliedProbability,edgePercentagePoints,expectedReturnPercent,bookmaker,source,observedAt,quoteCount,sampleHome,sampleAway,providerCount,providerConflicts}))});}
+    try{ai=await askLaboratoryAI(aiPayload);}
     catch(error){ai={status:"error",reason:clean(error.message,300),selectedIds:[],summary:"L'IA n'a pas pu terminer sa réanalyse.",rejected:[],warnings:[clean(error.message,260)]};}
-    const allowed=new Map(eligibleCandidates.map(x=>[x.id,x])), selected=[];
+    const allowed=new Map(aiPayload.eligibleCandidates.map(x=>[x.id,x])), selected=[];
     const notes = new Map(safeArray(ai.selected).map(x=>[String(x.id),x]));
     for(const id of safeArray(ai.selectedIds)){const c=allowed.get(String(id));if(!c)continue;const note=notes.get(String(id))||{};selected.push({...c,aiReason:clean(note.reason,500),aiRisk:clean(note.risk,400)});}
     const report={id:hash({generatedAt:new Date(now).toISOString(),analyses:analyses.length,predictions:predictions.length}),
       generatedAt:new Date(now).toISOString(),status:ai.status==="completed"?"completed":"partial",
-      coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,upcomingMatchesIncludedForAI:compactMatches.length,
-        predictionsLoaded:predictions.length,candidatesWithVerifiedOdds:candidates.length,candidatesIncludedForAI:eligibleCandidates.length,
-        omittedMatches:Math.max(0,upcoming.length-compactMatches.length),omittedCandidates:Math.max(0,candidates.length-eligibleCandidates.length)},
+      coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,upcomingMatchesIncludedForAI:aiPayload.coverage.upcomingMatchesIncludedForAI,
+        predictionsLoaded:predictions.length,candidatesWithVerifiedOdds:candidates.length,candidatesIncludedForAI:aiPayload.coverage.eligibleCandidatesIncludedForAI,
+        omittedMatches:aiPayload.coverage.omittedMatches,omittedCandidates:aiPayload.coverage.omittedCandidates},
       history,ai,selections:selected,coupon,telegram:{status:"not_requested"}};
     if(options.sendTelegram){try{report.telegram=await sendTelegram(report);}catch(error){report.telegram={status:"error",reason:clean(error.message,260)};}}
     await persistReport(report);
