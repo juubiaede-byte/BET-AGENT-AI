@@ -2692,6 +2692,62 @@ status: "FINISHED"
 };
 }
 
+// Synchronisation quotidienne : calendrier, pronostics classiques et ledger coupons/laboratoire.
+async function runDailyFootballOperations() {
+  const coupon = await require("./coupon-performance").runScheduledCouponPerformance();
+
+  // Le calendrier est récupéré sans lancer d'analyse et conservé dans api_cache.
+  const algeriaNow = new Date(Date.now() + 60 * 60 * 1000);
+  const dateFrom = algeriaNow.toISOString().slice(0, 10);
+  const end = new Date(algeriaNow);
+  end.setUTCDate(end.getUTCDate() + 2);
+  const dateTo = end.toISOString().slice(0, 10);
+  let competitionCodes = [];
+  try {
+    const catalogue = await footballDataFetch("competitions/", CACHE_CATALOG_MS);
+    competitionCodes = Array.from(new Set(safeArray(catalogue.data.competitions)
+      .map(item => String(item.code || "").trim())
+      .filter(code => /^[A-Z0-9_-]{2,12}$/.test(code))));
+  } catch (error) {
+    console.error("Daily fixture catalogue:", error.message);
+  }
+  const params = new URLSearchParams({ dateFrom, dateTo });
+  if (competitionCodes.length) params.set("competitions", competitionCodes.join(","));
+  let calendar;
+  try {
+    calendar = await footballDataFetch("matches?" + params.toString(), 24 * 60 * 60 * 1000);
+  } catch (error) {
+    if (!competitionCodes.length) throw error;
+    calendar = await footballDataFetch("matches?dateFrom=" + dateFrom + "&dateTo=" + dateTo, 24 * 60 * 60 * 1000);
+  }
+
+  // Parcours paginé et persistant des pronostics classiques : 25 matchs maximum par jour.
+  const cursorKey = "BET_DAILY_SETTLEMENT_CURSOR";
+  const cursorRows = await dbRequest("api_cache?cache_key=eq." + cursorKey + "&select=data&limit=1");
+  const after = String(cursorRows[0]?.data?.after || "");
+  const afterFilter = after ? "&fixture_id=gt." + encodeURIComponent(after) : "";
+  const pendingRows = await dbRequest("predictions?select=fixture_id&status=eq.pending&order=fixture_id.asc&limit=1000" + afterFilter);
+  const fixtureIds = [...new Set(pendingRows.map(row => row.fixture_id).filter(Boolean))].slice(0, 25);
+  const results = [];
+  for (const fixtureId of fixtureIds) {
+    try { results.push(await settleFixture(fixtureId)); }
+    catch (error) { results.push({ fixtureId, error: String(error.message || error).slice(0, 180) }); }
+  }
+  const nextAfter = fixtureIds.length ? fixtureIds[fixtureIds.length - 1] : "";
+  await dbRequest("api_cache?on_conflict=cache_key", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({ cache_key: cursorKey, provider: "BET_AGENT_DAILY_SYNC",
+      data: { after: nextAfter, updatedAt: new Date().toISOString() },
+      created_at: new Date().toISOString(), expires_at: PERMANENT_RETENTION_TIMESTAMP })
+  });
+  return {
+    status: "completed", timezone: "Africa/Algiers", calendar: { dateFrom, dateTo,
+      matchesStored: safeArray(calendar.data.matches).length, cache: calendar.fromCache },
+    classicPredictions: { fixturesChecked: fixtureIds.length, nextAfter, results }, coupon
+  };
+}
+
 // =====================================
 // EVALUATION AUTOMATIQUE DES MATCHS FINIS
 // =====================================
@@ -3231,6 +3287,8 @@ app.get("/api/laboratory/model-disagreement", async (req, res) => {
 // =====================================
 // DEMARRAGE
 // =====================================
+
+module.exports.runDailyFootballOperations = runDailyFootballOperations;
 
 app.listen(PORT, () => {
 console.log(
