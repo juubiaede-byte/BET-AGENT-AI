@@ -65,3 +65,31 @@ test("l'audit historique calcule les résultats réglés sans compter les pendin
   assert.equal(result.lost, 1);
   assert.equal(result.hitRatePercent, 50);
 });
+
+const { buildLearningProfile, sanitizeImprovementProposals, MIN_RELIABLE_SAMPLE } = require("./laboratory-learning-engine");
+
+test("le moteur apprend uniquement à partir des pronostics réglés et ignore les pending", () => {
+  const rows = [];
+  for (let i=0;i<24;i++) rows.push({ market:"BTTS", probability:70, status:i<12?"won":"lost" });
+  rows.push({ market:"BTTS", probability:99, status:"pending" });
+  const profile = buildLearningProfile(rows);
+  assert.equal(profile.totalSettled, 24);
+  assert.equal(profile.overallHitRatePercent, 50);
+  assert.equal(profile.byMarket[0].settled, 24);
+  assert.equal(profile.byMarket[0].calibrationGap, -20);
+  assert.equal(profile.findings.some(x=>x.type==="calibration_review"), true);
+  assert.equal(profile.safeguards.liveStrategyAutoModification, false);
+  assert.equal(MIN_RELIABLE_SAMPLE, 20);
+});
+
+test("le moteur refuse de transformer les propositions GLM en modifications automatiques", () => {
+  const proposals = sanitizeImprovementProposals([
+    { title:"Réexaminer BTTS", hypothesis:"Le marché est sous-calibré", testPlan:"Comparer hors ligne", targetMetric:"Brier score", risk:"Petit échantillon" },
+    { title:"Incomplet" },
+    { title:"", hypothesis:"x", testPlan:"y" }
+  ]);
+  assert.equal(proposals.length, 1);
+  assert.equal(proposals[0].status, "proposee");
+  assert.equal(proposals[0].requiresOfflineBacktest, true);
+  assert.equal(proposals[0].autoApplied, false);
+});
