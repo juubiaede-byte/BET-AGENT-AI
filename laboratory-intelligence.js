@@ -115,40 +115,63 @@ function parseJson(text) {
   if (start < 0 || end <= start) throw new Error("Réponse IA JSON non reconnue.");
   return JSON.parse(raw.slice(start,end+1));
 }
+const LAB_AI_PROVIDER = "Z.AI";
+const LAB_AI_MODEL = "glm-4.7-flash";
 async function askLaboratoryAI(payload) {
-  const key = process.env.GROQ_API_KEY || "";
-  if (!key) return { status:"unavailable", reason:"GROQ_API_KEY non configurée.", selectedIds:[], summary:"IA indisponible : aucune sélection n'est validée." , rejected:[], warnings:[] };
+  const key = process.env.ZAI_API_KEY || "";
+  if (!key) return { status:"unavailable", provider:LAB_AI_PROVIDER, model:LAB_AI_MODEL,
+    reason:"ZAI_API_KEY non configurée.", selectedIds:[],
+    summary:"Z.AI indisponible : aucune sélection n'est validée.", rejected:[], warnings:[] };
   const system = [
-    "Tu es l'IA centrale d'audit football de BET AGENT AI.",
-    "Analyse les données historiques, les analyses enregistrées, les candidats et les preuves de cotes fournies.",
-    "Les probabilités sont calculées par le moteur statistique indépendant : ne les invente jamais, ne les modifie pas et ne les recalcule pas à partir des cotes.",
-    "Tu ne peux sélectionner que des identifiants présents dans eligibleCandidates. N'invente aucun match, marché, bookmaker, cote, source ou statistique.",
-    "Une cote est exploitable uniquement si son bookmaker, sa source et son horodatage sont fournis.",
-    "Privilégie les propositions à cote strictement supérieure à 1.80 avec espérance mathématique positive ; vérifie aussi échantillons, conflits fournisseurs, fraîcheur, contexte et performances historiques par marché.",
-    "Évite plusieurs propositions fortement corrélées sur le même match.",
-    "Vise 10 sélections si les preuves le permettent, mais ne force jamais un quota : renvoie moins ou aucune si les preuves sont faibles.",
-    "Les performances historiques sont descriptives et ne garantissent pas les prochains résultats. Signale les limites et données manquantes.",
-    "Retourne uniquement du JSON avec : summary (string), selected (array of {id,reason,risk}), rejected (array of {id,reason}), warnings (array of strings), coverageNote (string)."
+    "Tu es GLM, l'analyste principal indépendant du Laboratoire central BET AGENT AI.",
+    "Ta mission est un audit approfondi, contradictoire et prudent des analyses déjà enregistrées, des pronostics réglés, des candidats de marché, des cotes réelles et de la qualité des preuves.",
+    "Utilise ton raisonnement approfondi pour examiner chaque candidat selon plusieurs axes : cohérence sportive, qualité et taille des échantillons, fraîcheur des cotes, diversité et conflits des fournisseurs, performance historique par marché et tranche de probabilité, risque de corrélation entre sélections, et valeur mathématique.",
+    "Commence par auditer la fiabilité des données et les limites du lot. Distingue clairement les faits enregistrés, les inférences et les informations absentes. Une absence de preuve n'est jamais une preuve favorable.",
+    "Les probabilités proviennent du moteur statistique indépendant : ne les invente jamais, ne les modifie pas et ne les recalcule pas à partir des cotes.",
+    "Tu ne peux sélectionner que des identifiants présents dans eligibleCandidates. N'invente aucun match, marché, bookmaker, cote, source, résultat ou statistique.",
+    "Une cote n'est exploitable que si son bookmaker, sa source et son horodatage sont fournis. Rejette les cotes périmées, contradictoires ou non vérifiables.",
+    "Privilégie les propositions à cote strictement supérieure à 1.80 avec espérance mathématique positive, sans confondre valeur estimée et garantie de gain.",
+    "Examine les dépendances entre marchés d'un même match. Écarte les sélections fortement corrélées ou explique pourquoi elles restent indépendantes.",
+    "Vise 10 sélections si les preuves le permettent, mais ne force jamais un quota. La qualité et la traçabilité priment sur le nombre.",
+    "Analyse les résultats historiques comme indicateurs descriptifs seulement. Signale les petits échantillons, les biais possibles et toute absence de calibration suffisante.",
+    "Produis une synthèse exploitable pour le rapport Telegram : conclusions, raisons précises de sélection et de rejet, niveau de risque, avertissements et couverture réellement examinée.",
+    "Retourne uniquement un objet JSON valide avec : summary (string), selected (array of {id,reason,risk}), rejected (array of {id,reason}), warnings (array of strings), coverageNote (string). Aucun identifiant hors eligibleCandidates."
   ].join(" ");
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 35000);
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 55000);
   try {
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const response = await fetch("https://api.z.ai/api/paas/v4/chat/completions", {
       method:"POST", headers:{ Authorization:"Bearer "+key, "Content-Type":"application/json" },
-      body:JSON.stringify({ model:"openai/gpt-oss-120b", temperature:0.1, max_tokens:3500, response_format:{type:"json_object"},
-        messages:[{role:"system",content:system},{role:"user",content:"Réexamine le lot ci-dessous. Sélectionne uniquement des IDs autorisés. Données : "+JSON.stringify(payload)}] }),
+      body:JSON.stringify({
+        model:LAB_AI_MODEL, temperature:0.2, max_tokens:5000,
+        thinking:{type:"enabled"}, response_format:{type:"json_object"},
+        messages:[
+          {role:"system",content:system},
+          {role:"user",content:"Effectue l'audit complet du lot fourni. Vérifie la couverture, challenge les candidats et retourne le JSON demandé. Données : "+JSON.stringify(payload)}
+        ]
+      }),
       signal:controller.signal
     });
     const body = await response.text(); let data = {};
     try { data = body ? JSON.parse(body) : {}; } catch (_) {}
-    if (!response.ok) throw new Error("Groq HTTP "+response.status+": "+clean(data.error?.message || body,240));
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) throw new Error("Réponse IA vide.");
-    const parsed = parseJson(content);
-    const selected = safeArray(parsed.selected).slice(0,20).map(x=>({id:clean(x&&x.id,40),reason:clean(x&&x.reason,500),risk:clean(x&&x.risk,400)}));
-    const selectedIds = selected.length ? selected.map(x=>x.id) : safeArray(parsed.selectedIds).map(String).slice(0,20);
-    return { status:"completed", model:"openai/gpt-oss-120b", summary:clean(parsed.summary,1600), selected, selectedIds,
+    if (!response.ok) throw new Error("Z.AI HTTP "+response.status+": "+clean(data.error?.message || body,240));
+    const choice = data.choices?.[0], message = choice?.message;
+    if (!message?.content) throw new Error("Réponse Z.AI vide.");
+    if (choice.finish_reason === "length" || choice.finish_reason === "model_context_window_exceeded")
+      throw new Error("Réponse Z.AI incomplète : limite de sortie ou de contexte atteinte.");
+    const parsed = parseJson(message.content);
+    const allowedIds = new Set(safeArray(payload.eligibleCandidates).map(x=>String(x.id)));
+    const selected = safeArray(parsed.selected).slice(0,20)
+      .map(x=>({id:clean(x&&x.id,40),reason:clean(x&&x.reason,500),risk:clean(x&&x.risk,400)}))
+      .filter(x=>x.id && allowedIds.has(x.id));
+    const uniqueSelected = [...new Map(selected.map(x=>[x.id,x])).values()];
+    const selectedIds = uniqueSelected.map(x=>x.id);
+    return { status:"completed", provider:LAB_AI_PROVIDER, model:LAB_AI_MODEL,
+      summary:clean(parsed.summary,1600), selected:uniqueSelected, selectedIds,
       rejected:safeArray(parsed.rejected).slice(0,80).map(x=>({id:clean(x&&x.id,40),reason:clean(x&&x.reason,260)})),
-      warnings:safeArray(parsed.warnings).slice(0,12).map(x=>clean(x,260)), coverageNote:clean(parsed.coverageNote,500) };
+      warnings:safeArray(parsed.warnings).slice(0,12).map(x=>clean(x,260)),
+      coverageNote:clean(parsed.coverageNote,500),
+      usage:data.usage?{promptTokens:number(data.usage.prompt_tokens),completionTokens:number(data.usage.completion_tokens),totalTokens:number(data.usage.total_tokens)}:null
+    };
   } finally { clearTimeout(timer); }
 }
 async function dbRequest(path, options = {}) {
@@ -278,7 +301,7 @@ async function sendTelegramTest() {
 function registerLaboratoryIntelligence(app) {
   app.get("/api/laboratory/intelligence/status",async(req,res)=>{
     try{const rows=await dbRequest("api_cache?provider=eq."+PROVIDER+"&select=data,created_at&order=created_at.desc&limit=1");
-      res.json({status:cycleRunning?"running":"ready",aiConfigured:Boolean(process.env.GROQ_API_KEY),
+      res.json({status:cycleRunning?"running":"ready",aiConfigured:Boolean(process.env.ZAI_API_KEY), aiProvider:LAB_AI_PROVIDER, aiModel:LAB_AI_MODEL,
         telegramConfigured:Boolean(process.env.TELEGRAM_BOT_TOKEN&&process.env.TELEGRAM_CHAT_ID),telegramIntervalHours:2,
         oddsMinimum:MIN_LAB_ODDS,oddsOperator:">",targetSelections:10,latest:rows[0]?.data||null});
     }catch(error){res.status(503).json({error:clean(error.message,260)});}
