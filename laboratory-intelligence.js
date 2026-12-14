@@ -264,6 +264,17 @@ async function runLaboratoryCycle(options={}) {
     return report;
   }finally{cycleRunning=false;}
 }
+async function sendTelegramTest() {
+  const token=process.env.TELEGRAM_BOT_TOKEN||"", chatId=process.env.TELEGRAM_CHAT_ID||"";
+  if(!token||!chatId) throw Object.assign(new Error("Configure TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID dans les secrets Cloudflare."),{status:503});
+  const response=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({chat_id:chatId,text:"BET AGENT AI — Test de connexion réussi. Le Laboratoire central pourra t'envoyer ses rapports toutes les deux heures.",disable_web_page_preview:true})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||data.ok!==true)throw Object.assign(new Error("Telegram HTTP "+response.status+": "+clean(data.description||"Envoi refusé.",220)),{status:502});
+  return {status:"sent",messageId:data.result&&data.result.message_id||null};
+}
 function registerLaboratoryIntelligence(app) {
   app.get("/api/laboratory/intelligence/status",async(req,res)=>{
     try{const rows=await dbRequest("api_cache?provider=eq."+PROVIDER+"&select=data,created_at&order=created_at.desc&limit=1");
@@ -271,6 +282,10 @@ function registerLaboratoryIntelligence(app) {
         telegramConfigured:Boolean(process.env.TELEGRAM_BOT_TOKEN&&process.env.TELEGRAM_CHAT_ID),telegramIntervalHours:2,
         oddsMinimum:MIN_LAB_ODDS,oddsOperator:">",targetSelections:10,latest:rows[0]?.data||null});
     }catch(error){res.status(503).json({error:clean(error.message,260)});}
+  });
+  app.post("/api/laboratory/intelligence/telegram-test",async(req,res)=>{
+    try{res.json(await sendTelegramTest());}
+    catch(error){res.status(error.status||502).json({error:clean(error.message,260)});}
   });
   app.post("/api/laboratory/intelligence/run",async(req,res)=>{
     try{res.json(await runLaboratoryCycle({sendTelegram:false}));}
