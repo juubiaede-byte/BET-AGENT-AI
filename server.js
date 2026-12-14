@@ -2726,14 +2726,18 @@ async function runDailyFootballOperations() {
   const cursorRows = await dbRequest("api_cache?cache_key=eq." + cursorKey + "&select=data&limit=1");
   const after = String(cursorRows[0]?.data?.after || "");
   const afterFilter = after ? "&fixture_id=gt." + encodeURIComponent(after) : "";
-  const pendingRows = await dbRequest("predictions?select=fixture_id&status=eq.pending&order=fixture_id.asc&limit=1000" + afterFilter);
-  const fixtureIds = [...new Set(pendingRows.map(row => row.fixture_id).filter(Boolean))].slice(0, 25);
+  let pendingRows = await dbRequest("predictions?select=fixture_id&status=eq.pending&order=fixture_id.asc&limit=1000" + afterFilter);
+  if (!pendingRows.length && after) {
+    pendingRows = await dbRequest("predictions?select=fixture_id&status=eq.pending&order=fixture_id.asc&limit=1000");
+  }
+  const allFixtureIds = [...new Set(pendingRows.map(row => row.fixture_id).filter(Boolean))];
+  const fixtureIds = allFixtureIds.slice(0, 25);
   const results = [];
   for (const fixtureId of fixtureIds) {
     try { results.push(await settleFixture(fixtureId)); }
     catch (error) { results.push({ fixtureId, error: String(error.message || error).slice(0, 180) }); }
   }
-  const nextAfter = fixtureIds.length ? fixtureIds[fixtureIds.length - 1] : "";
+  const nextAfter = allFixtureIds.length > fixtureIds.length && fixtureIds.length ? fixtureIds[fixtureIds.length - 1] : "";
   await dbRequest("api_cache?on_conflict=cache_key", {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
