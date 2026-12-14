@@ -8,6 +8,7 @@ const { cleanName: normalizeProviderTeamName } = require("./football-provider-no
 const { buildProviderFusion } = require("./provider-evidence-fusion");
 const registerAiSupervisor = require("./ai-supervisor");
 const { registerLaboratoryIntelligence } = require("./laboratory-intelligence");
+const { registerCouponPerformance } = require("./coupon-performance");
 const buildForecastResearch = require("./forecast-research-engine");
 const buildOutcomeBasinAtlas = require("./outcome-basin-atlas");
 const { evaluateHistoricalPredictions } = require("./historical-evaluation-engine");
@@ -162,6 +163,7 @@ registerWebPredictionCollectors(app);
 const footballProviderHub = registerFootballProviderHub(app, { getCache, setCache });
 const aiSupervisor = registerAiSupervisor(app);
 registerLaboratoryIntelligence(app);
+registerCouponPerformance(app);
 
 const PORT = process.env.PORT || 3000;
 
