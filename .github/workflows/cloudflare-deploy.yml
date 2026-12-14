@@ -15,6 +15,7 @@ on:
       - "package.json"
       - "intelligence.js"
       - "intelligence-agent.js"
+      - "coupon-performance.js"
       - ".github/workflows/cloudflare-deploy.yml"
   workflow_dispatch:
 
@@ -31,7 +32,7 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Validate Worker syntax
-        run: node --check server.js && node --check match-news-evidence-engine.js && node --check external-evidence-engine.js && node --check match-context-engine.js && node --check single-match-decision-engine.js && node --check ai-supervisor.js && node --check worker.js && node --check intelligence.js && node --check intelligence-agent.js
+        run: node --check server.js && node --check match-news-evidence-engine.js && node --check external-evidence-engine.js && node --check match-context-engine.js && node --check single-match-decision-engine.js && node --check ai-supervisor.js && node --check worker.js && node --check intelligence.js && node --check intelligence-agent.js && node --check coupon-performance.js
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
         with:

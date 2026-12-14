@@ -57,19 +57,78 @@ function normalizePick(pick, source, createdAt) {
   };
 }
 
+function buildTelegramPickText(pick) {
+  const source = pick.source === "laboratoire" ? "LABORATOIRE" : "COUPON DU JOUR";
+  const kickoff = new Date(pick.kickoff).toLocaleString("fr-FR", {
+    timeZone:"Africa/Algiers", dateStyle:"short", timeStyle:"short"
+  });
+  const probability = pick.probability != null && Number.isFinite(Number(pick.probability))
+    ? Number(pick.probability).toFixed(1) + "%" : "Non communiquée";
+  return [
+    "⚽ BET AGENT AI — NOUVEAU PRONOSTIC VALIDÉ",
+    "",
+    "Origine : " + source,
+    "Match : " + clean(pick.home,100) + " — " + clean(pick.away,100),
+    "Pronostic : " + clean(pick.label || (pick.market + " — " + pick.selection),180),
+    "Cote enregistrée : " + Number(pick.odds).toFixed(2),
+    "Probabilité estimée : " + probability,
+    "Début du match : " + kickoff + " (Algérie)",
+    "Bookmaker : " + clean(pick.bookmaker,100),
+    "Source de la cote : " + clean(pick.quoteSource,100),
+    "",
+    "Enregistré dans Performances des coupons.",
+    "Résultat : EN ATTENTE"
+  ].join("\n");
+}
+
+async function sendTelegramPick(pick) {
+  const token = process.env.TELEGRAM_BOT_TOKEN || "";
+  const chatId = process.env.TELEGRAM_CHAT_ID || "";
+  if (!token || !chatId) {
+    return {status:"not_configured", sentAt:null, reason:"Telegram non configuré."};
+  }
+  try {
+    const response = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({chat_id:chatId,text:buildTelegramPickText(pick),disable_web_page_preview:true})
+    });
+    const data = await response.json().catch(()=>({}));
+    if (!response.ok || data.ok !== true) {
+      throw new Error("Telegram HTTP " + response.status + ": " + clean(data.description || "Envoi refusé.",180));
+    }
+    return {status:"sent",sentAt:new Date().toISOString(),messageId:data.result && data.result.message_id || null};
+  } catch (error) {
+    return {status:"error",sentAt:null,reason:clean(error.message,220)};
+  }
+}
+
 async function insertMissingPicks(picks, existingKeys) {
   const missing = picks.filter(pick => !existingKeys.has(pick.cacheKey));
+  const insertResults = [];
   for (let start=0; start<missing.length; start+=100) {
     const batch = missing.slice(start,start+100).map(pick=>({
-      cache_key:pick.cacheKey,provider:PROVIDER,data:pick,created_at:pick.createdAt,expires_at:PERMANENT_EXPIRY
+      cache_key:pick.cacheKey,provider:PROVIDER,data:{...pick,telegram:{status:"pending",sentAt:null}},
+      created_at:pick.createdAt,expires_at:PERMANENT_EXPIRY
     }));
-    await dbRequest("api_cache?on_conflict=cache_key",{
+    const inserted = await dbRequest("api_cache?on_conflict=cache_key",{
       method:"POST",
-      headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},
+      headers:{Prefer:"resolution=ignore-duplicates,return=representation"},
       body:JSON.stringify(batch)
     });
+    for (const row of arr(inserted)) {
+      const stored = obj(row.data);
+      const cacheKey = clean(row.cache_key || stored.cacheKey,300);
+      if (!cacheKey) continue;
+      const delivery = await sendTelegramPick(stored);
+      insertResults.push({cacheKey,telegram:delivery});
+      const updated = {...stored,telegram:delivery};
+      await dbRequest("api_cache?cache_key=eq."+encodeURIComponent(cacheKey),{
+        method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({data:updated})
+      }).catch(error=>console.error("Telegram coupon delivery status:",clean(error.message,180)));
+    }
   }
-  return missing.length;
+  return insertResults;
 }
 
 async function loadLedger() {
@@ -107,10 +166,15 @@ async function syncCouponPicks(now = Date.now()) {
     }
   }
   const uniqueNewPicks = [...new Map(newPicks.map(pick=>[pick.cacheKey,pick])).values()];
-  const added = await insertMissingPicks(uniqueNewPicks,existingKeys);
-  const couponAdded = uniqueNewPicks.filter(p=>p.source==="coupon_du_jour"&&!existingKeys.has(p.cacheKey)).length;
-  const laboratoryAdded = added-couponAdded;
-  return {couponCandidates:coupon.length,couponNew:couponAdded,laboratoryNew:laboratoryAdded,date};
+  const insertResults = await insertMissingPicks(uniqueNewPicks,existingKeys);
+  const insertedKeys = new Set(insertResults.map(item=>item.cacheKey));
+  const insertedPicks = uniqueNewPicks.filter(p=>insertedKeys.has(p.cacheKey));
+  const couponAdded = insertedPicks.filter(p=>p.source==="coupon_du_jour").length;
+  const laboratoryAdded = insertedPicks.filter(p=>p.source==="laboratoire").length;
+  return {couponCandidates:coupon.length,couponNew:couponAdded,laboratoryNew:laboratoryAdded,date,
+    telegramSent:insertResults.filter(item=>item.telegram.status==="sent").length,
+    telegramNotConfigured:insertResults.filter(item=>item.telegram.status==="not_configured").length,
+    telegramErrors:insertResults.filter(item=>item.telegram.status==="error").length};
 }
 
 function evaluatePick(pick, homeGoals, awayGoals) {
@@ -280,4 +344,5 @@ async function getPendingCouponFixtureIds(now = Date.now()) {
 }
 
 module.exports={registerCouponPerformance,runScheduledCouponPerformance,getCouponPerformance,
-  normalizePick,evaluatePick,summarizeLedger,syncCouponPicks,settleTrackedPicks,getPendingCouponFixtureIds};
+  normalizePick,evaluatePick,summarizeLedger,syncCouponPicks,settleTrackedPicks,getPendingCouponFixtureIds,
+  buildTelegramPickText,sendTelegramPick};
