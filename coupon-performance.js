@@ -149,7 +149,7 @@ function evaluatePick(pick, homeGoals, awayGoals) {
 }
 
 async function settleTrackedPicks(options = {}) {
-  const now = Number(options.now || Date.now()), maxFixtures = Math.max(1,Math.min(20,Number(options.maxFixtures)||MAX_FIXTURES_PER_CYCLE));
+  const now = Number(options.now || Date.now()), matchesById = options.matchesById && typeof options.matchesById === "object" ? options.matchesById : null;\n  const maxFixtures = matchesById ? 10000 : Math.max(1,Math.min(20,Number(options.maxFixtures)||MAX_FIXTURES_PER_CYCLE));
   const ledger = await loadLedger();
   const pending = ledger.filter(item=>item.status==="pending" && Date.parse(item.kickoff)<=now &&
     (!item.lastCheckedAt || now-Date.parse(item.lastCheckedAt)>=10*60*1000));
@@ -160,9 +160,9 @@ async function settleTrackedPicks(options = {}) {
   }
   const fixtureIds = [...grouped.entries()].sort((a,b)=>
     Math.min(...a[1].map(x=>Date.parse(x.kickoff)))-Math.min(...b[1].map(x=>Date.parse(x.kickoff)))
-  ).slice(0,maxFixtures).map(([fixtureId])=>fixtureId), results=[];
+  ).filter(([fixtureId]) => !matchesById || Boolean(matchesById[fixtureId.slice("football-data:".length)]))\n  .slice(0,maxFixtures).map(([fixtureId])=>fixtureId), results=[];
   const token = process.env.FOOTBALL_DATA_TOKEN || "";
-  if (!token) return {fixturesChecked:0,picksPending:pending.length,reason:"FOOTBALL_DATA_TOKEN absent; les sélections restent en attente.",results:[]};
+  if (!matchesById && !token) return {fixturesChecked:0,picksPending:pending.length,reason:"FOOTBALL_DATA_TOKEN absent; les sélections restent en attente.",results:[]};
 
   for (const fixtureId of fixtureIds) {
     const id = fixtureId.slice("football-data:".length);
