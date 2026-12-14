@@ -240,6 +240,7 @@ async function runLaboratoryCycle(options={}) {
     const aiPayload={generatedAt:new Date(now).toISOString(),coverage:{analysesLoaded:analyses.length,upcomingMatches:upcoming.length,predictionsLoaded:predictions.length},
       history,historicalMatchReviews,upcomingMatches:compactMatches,eligibleCandidates:candidatePayload};
     while(JSON.stringify(aiPayload).length>MAX_AI_PROMPT_CHARS&&aiPayload.eligibleCandidates.length)aiPayload.eligibleCandidates.pop();
+    while(JSON.stringify(aiPayload).length>MAX_AI_PROMPT_CHARS&&aiPayload.historicalMatchReviews.length)aiPayload.historicalMatchReviews.pop();
     while(JSON.stringify(aiPayload).length>MAX_AI_PROMPT_CHARS&&aiPayload.upcomingMatches.length)aiPayload.upcomingMatches.pop();
     aiPayload.coverage.upcomingMatchesIncludedForAI=aiPayload.upcomingMatches.length;
     aiPayload.coverage.eligibleCandidates=candidates.length;
@@ -249,7 +250,7 @@ async function runLaboratoryCycle(options={}) {
     let ai;
     try{ai=await askLaboratoryAI(aiPayload);}
     catch(error){ai={status:"error",reason:clean(error.message,300),selectedIds:[],summary:"L'IA n'a pas pu terminer sa réanalyse.",rejected:[],warnings:[clean(error.message,260)]};}
-    const allowed=new Map(eligibleCandidates.map(x=>[x.id,x])), selected=[];
+    const allowed=new Map(aiPayload.eligibleCandidates.map(x=>[x.id,x])), selected=[];
     const notes = new Map(safeArray(ai.selected).map(x=>[String(x.id),x]));
     for(const id of safeArray(ai.selectedIds)){const c=allowed.get(String(id));if(!c)continue;const note=notes.get(String(id))||{};selected.push({...c,aiReason:clean(note.reason,500),aiRisk:clean(note.risk,400)});}
     const report={id:hash({generatedAt:new Date(now).toISOString(),analyses:analyses.length,predictions:predictions.length}),
